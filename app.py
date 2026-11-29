@@ -4,11 +4,14 @@ import os
 import re
 import secrets
 import uuid
+import warnings
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from functools import wraps
+from io import BytesIO
 
 import mysql.connector
+from PIL import Image, UnidentifiedImageError
 from flask import (
     Flask,
     flash,
@@ -26,6 +29,11 @@ from database import get_connection
 
 app = Flask(__name__)
 app.secret_key = SECRET_KEY
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.getenv("SESSION_COOKIE_SECURE", "").strip().lower() in {"1", "true", "yes"}
+)
 app.config["MAX_CONTENT_LENGTH"] = MAX_IMAGE_BYTES + 1024 * 1024  # Margen para campos del form
 
 ROL_CLIENTE = 1
@@ -99,6 +107,45 @@ def _detect_image_extension(data: bytes) -> str | None:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
     return None
+
+
+def _is_valid_image(data: bytes, detected_ext: str) -> bool:
+    """Comprueba que Pillow pueda verificar y decodificar la imagen."""
+    expected_formats = {
+        "jpg": "JPEG",
+        "png": "PNG",
+        "webp": "WEBP",
+    }
+    expected_format = expected_formats.get(detected_ext)
+
+    if not expected_format:
+        return False
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+
+            with Image.open(BytesIO(data)) as image:
+                if image.format != expected_format:
+                    return False
+                image.verify()
+
+            # verify() requiere volver a abrir la imagen para decodificarla.
+            with Image.open(BytesIO(data)) as image:
+                if image.format != expected_format:
+                    return False
+                image.load()
+
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ):
+        return False
+
+    return True
 
 
 def _resolve_foto_url(foto_url: str | None) -> str:
@@ -386,7 +433,7 @@ def _validate_listing_form(catalogs: dict, require_photo: bool) -> tuple[dict, d
         errores.append("Debes seleccionar una fotografía del departamento.")
     elif has_new_photo:
         ext_original = os.path.splitext(foto.filename)[1].lower().lstrip(".")
-        if ext_original and ext_original not in ALLOWED_IMAGE_EXTENSIONS:
+        if ext_original not in ALLOWED_IMAGE_EXTENSIONS:
             errores.append("Formato de imagen no permitido. Usa JPG, PNG o WEBP.")
         else:
             image_bytes = foto.stream.read(MAX_IMAGE_BYTES + 1)
@@ -396,8 +443,15 @@ def _validate_listing_form(catalogs: dict, require_photo: bool) -> tuple[dict, d
                 errores.append("La fotografía supera el límite máximo de 5 MB.")
             else:
                 detected_ext = _detect_image_extension(image_bytes)
+                expected_ext = "jpg" if ext_original == "jpeg" else ext_original
+
                 if detected_ext is None:
                     errores.append("El archivo seleccionado no corresponde a una imagen válida (JPG, PNG o WEBP).")
+                elif detected_ext != expected_ext:
+                    errores.append("La extensión del archivo no coincide con el formato real de la imagen.")
+                elif not _is_valid_image(image_bytes, detected_ext):
+                    errores.append("La imagen está dañada o no se puede verificar correctamente.")
+
 
     payload = {
         "titulo": titulo,
@@ -609,6 +663,7 @@ def login_post():
             except mysql.connector.Error:
                 conn.rollback()
 
+        session.clear()
         session["id_usuario"] = usuario["id_usuario"]
         session["nombres"] = usuario["nombres"]
         session["correo"] = usuario["correo"]
@@ -631,7 +686,7 @@ def login_post():
 # ─────────────────────────────────────────────
 #  LOGOUT
 # ─────────────────────────────────────────────
-@app.route("/logout")
+@app.route("/logout", methods=["POST"])
 def logout():
     session.clear()
     flash("Sesión cerrada correctamente.", "success")

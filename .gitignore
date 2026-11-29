@@ -1,4 +1,18 @@
-.env
+# Entorno virtual y archivos temporales de Python
 .venv*/
 __pycache__/
+*.pyc
+*.pyo
+
+# Variables de entorno y credenciales
+.env
+
+# Imágenes subidas localmente
 static/uploads/
+
+# Respaldos locales
+*.respaldo_*
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
