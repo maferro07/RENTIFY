@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi cuenta | RENTIFY</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
+</head>
+<body class="d-flex flex-column min-vh-100">
+
+    <!-- NAVEGACIÓN -->
+    {% include '_navbar.html' %}
+
+    <main class="container mt-4 mb-5 flex-grow-1">
+
+        <!-- ENCABEZADO -->
+        <section class="mb-4">
+            <h2 class="section-title mb-2">Mi cuenta</h2>
+            <p class="text-muted">Consulta tus datos personales y mantén actualizada tu información.</p>
+        </section>
+
+        <!-- MENSAJES DE ERROR / ÉXITO -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show mb-4" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if usuario %}
+        <div class="row g-4 align-items-start">
+
+            <!-- INFORMACIÓN DEL USUARIO -->
+            <div class="col-12 col-lg-6">
+                <div class="publish-card border" style="max-width: 100%;">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+                        <div>
+                            <h4 class="fw-bold mb-1">{{ usuario.nombres }} {{ usuario.apellidos }}</h4>
+                            <p class="text-muted mb-0">{{ usuario.correo or 'Sin correo registrado' }}</p>
+                        </div>
+                        <span class="badge rounded-pill px-3 py-2" style="background-color: #ff385c; font-size: 13px;">
+                            {{ usuario.tipo or 'Usuario' }}
+                        </span>
+                    </div>
+
+                    <div class="property-quick-info mb-4">
+                        <span><strong>Cuenta:</strong> {{ usuario.tipo or 'No especificado' }}</span>
+                        <span><strong>Edad:</strong> {{ usuario.edad ~ ' años' if usuario.edad is not none else 'No especificada' }}</span>
+                    </div>
+
+                    <ul class="list-group list-group-flush">
+                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="text-muted fw-semibold">Nombre(s)</span>
+                            <span>{{ usuario.nombres }}</span>
+                        </li>
+                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="text-muted fw-semibold">Apellidos</span>
+                            <span>{{ usuario.apellidos }}</span>
+                        </li>
+                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="text-muted fw-semibold">Edad</span>
+                            <span>{{ usuario.edad ~ ' años' if usuario.edad is not none else 'No especificada' }}</span>
+                        </li>
+                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="text-muted fw-semibold">Fecha de nacimiento</span>
+                            <span>{{ usuario.fecha_nacimiento.strftime('%d/%m/%Y') if usuario.fecha_nacimiento else 'No especificada' }}</span>
+                        </li>
+                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="text-muted fw-semibold">Correo electrónico</span>
+                            <span>{{ usuario.correo or 'No registrado' }}</span>
+                        </li>
+                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="text-muted fw-semibold">Teléfono</span>
+                            <span>{{ usuario.telefono or 'No registrado' }}</span>
+                        </li>
+                        <li class="list-group-item px-0 pt-3 pb-0 d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom-0">
+                            <span class="text-muted fw-semibold">Tipo de cuenta</span>
+                            <span>{{ usuario.tipo or 'No especificado' }}</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- ACTUALIZAR TELÉFONO Y CONTRASEÑA -->
+            <div class="col-12 col-lg-6">
+                <div class="publish-card border" style="max-width: 100%;">
+                    <h4 class="fw-bold mb-1">Actualizar información</h4>
+                    <p class="text-muted mb-4">Edita tu número de teléfono o cambia tu contraseña de acceso.</p>
+
+                    <!-- Formulario: Teléfono -->
+                    <form method="POST" action="{{ url_for('cuenta_actualizar') }}" class="mb-4">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="accion" value="telefono">
+
+                        <div class="mb-3">
+                            <label for="telefono" class="form-label">Teléfono</label>
+                            <input
+                                type="tel"
+                                id="telefono"
+                                name="telefono"
+                                class="form-control"
+                                value="{{ usuario.telefono or '' }}"
+                                placeholder="10 dígitos (opcional)"
+                                maxlength="15"
+                                pattern="[0-9]{10,15}">
+                            <div class="form-text text-muted">Ingresa de 10 a 15 dígitos, o déjalo vacío para quitarlo.</div>
+                        </div>
+
+                        <button type="submit" class="publish-button">
+                            Guardar teléfono
+                        </button>
+                    </form>
+
+                    <hr class="my-4">
+
+                    <!-- Formulario: Contraseña -->
+                    <form method="POST" action="{{ url_for('cuenta_actualizar') }}" id="formCambiarPassword">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="accion" value="password">
+
+                        <h5 class="fw-bold mb-3">Cambiar contraseña</h5>
+
+                        <div class="mb-3">
+                            <label for="password_actual" class="form-label">Contraseña actual</label>
+                            <input
+                                type="password"
+                                id="password_actual"
+                                name="password_actual"
+                                class="form-control"
+                                placeholder="Ingresa tu contraseña actual"
+                                maxlength="30"
+                                required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="nueva_password" class="form-label">Nueva contraseña</label>
+                            <input
+                                type="password"
+                                id="nueva_password"
+                                name="nueva_password"
+                                class="form-control"
+                                placeholder="Mínimo 6 caracteres"
+                                minlength="6"
+                                maxlength="30"
+                                required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="confirmar_password" class="form-label">Confirmar nueva contraseña</label>
+                            <input
+                                type="password"
+                                id="confirmar_password"
+                                name="confirmar_password"
+                                class="form-control"
+                                placeholder="Repite la nueva contraseña"
+                                maxlength="30"
+                                required>
+                            <div id="pwd-match-msg" class="form-text"></div>
+                        </div>
+
+                        <button type="submit" class="btn btn-dark w-100 py-3 fw-bold rounded-3" id="btn-cambiar-pwd">
+                            Actualizar contraseña
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+        </div>
+        {% endif %}
+
+    </main>
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="text-center mt-auto py-4">
+        © 2026 RENTIFY · Encuentra tu próximo departamento
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const nuevaPwd = document.getElementById('nueva_password');
+        const confirmarPwd = document.getElementById('confirmar_password');
+        const matchMsg = document.getElementById('pwd-match-msg');
+        const btnPwd = document.getElementById('btn-cambiar-pwd');
+
+        if (nuevaPwd && confirmarPwd && matchMsg && btnPwd) {
+            function checkNewPasswords() {
+                if (confirmarPwd.value.length === 0) {
+                    matchMsg.textContent = '';
+                    matchMsg.className = 'form-text';
+                    btnPwd.disabled = false;
+                    return;
+                }
+                if (nuevaPwd.value === confirmarPwd.value) {
+                    matchMsg.textContent = '✓ Las contraseñas coinciden';
+                    matchMsg.className = 'form-text text-success';
+                    btnPwd.disabled = false;
+                } else {
+                    matchMsg.textContent = '✗ Las contraseñas no coinciden';
+                    matchMsg.className = 'form-text text-danger';
+                    btnPwd.disabled = true;
+                }
+            }
+
+            nuevaPwd.addEventListener('input', checkNewPasswords);
+            confirmarPwd.addEventListener('input', checkNewPasswords);
+        }
+    </script>
+</body>
+</html>

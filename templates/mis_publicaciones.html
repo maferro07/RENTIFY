@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis publicaciones | RENTIFY</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
+</head>
+<body class="d-flex flex-column min-vh-100">
+
+    <!-- NAVEGACIÓN -->
+    {% include '_navbar.html' %}
+
+    <main class="container mt-4 mb-5 flex-grow-1">
+
+        <!-- ENCABEZADO -->
+        <section class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+            <div>
+                <h2 class="section-title mb-1">Mis publicaciones</h2>
+                <p class="text-muted mb-0">Administra, edita o da de baja los departamentos que has publicado.</p>
+            </div>
+            <a href="{{ url_for('publicar') }}" class="btn btn-dark rounded-pill px-4">
+                + Publicar departamento
+            </a>
+        </section>
+
+        <!-- MENSAJES -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show mb-4" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- LISTADO DE PUBLICACIONES PROPIAS -->
+        {% if publicaciones %}
+            <div class="row g-4">
+                {% for pub in publicaciones %}
+                    <div class="col-12 col-md-6 col-lg-4">
+                        <article class="property-card h-100 border rounded-4 p-3 d-flex flex-column {{ 'opacity-75 bg-light' if pub.activa != 1 }}">
+                            <img
+                                src="{{ pub.imagen_url }}"
+                                alt="{{ pub.titulo or (pub.tipo_inmueble ~ ' en ' ~ pub.colonia) }}">
+
+                            <div class="property-info flex-grow-1">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                    <h5 class="mb-0">{{ pub.titulo or (pub.tipo_inmueble ~ ' en ' ~ pub.colonia) }}</h5>
+                                    {% if pub.activa == 1 %}
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">
+                                            Publicada
+                                        </span>
+                                    {% else %}
+                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill">
+                                            Dada de baja
+                                        </span>
+                                    {% endif %}
+                                </div>
+
+                                <p>{{ pub.colonia }}, CP {{ pub.codigo_postal }}, Querétaro</p>
+                                <strong>${{ "{:,.2f}".format(pub.precio) }} MXN <span>mensuales</span></strong>
+
+                                <div class="property-quick-info">
+                                    <span>{{ pub.tipo_inmueble }}</span>
+                                    {% for car in pub.caracteristicas_si[:2] %}
+                                        <span>{{ car }}</span>
+                                    {% endfor %}
+                                </div>
+
+                                {% if pub.descripcion %}
+                                    <p class="mt-2 mb-0 small text-muted">{{ pub.descripcion[:120] }}{{ '...' if pub.descripcion|length > 120 }}</p>
+                                {% endif %}
+                            </div>
+
+                            <div class="mt-3 pt-3 border-top d-flex gap-2">
+                                {% if pub.activa == 1 %}
+                                    <a href="{{ url_for('editar_publicacion', id_publicacion=pub.id_publicacion) }}"
+                                       class="btn btn-outline-dark flex-grow-1">
+                                        Editar
+                                    </a>
+                                    <button type="button"
+                                            class="btn btn-outline-danger flex-grow-1 btn-abrir-baja"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#modalConfirmarBaja"
+                                            data-action="{{ url_for('eliminar_publicacion', id_publicacion=pub.id_publicacion) }}"
+                                            data-titulo="{{ pub.titulo or (pub.tipo_inmueble ~ ' en ' ~ pub.colonia) }}">
+                                        Dar de baja
+                                    </button>
+                                {% else %}
+                                    <span class="small text-muted w-100 text-center py-1">
+                                        Oculta del catálogo público (historial conservado).
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </article>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="text-center py-5 border rounded-4 bg-light">
+                <h5 class="fw-bold mb-2">Aún no tienes publicaciones registradas</h5>
+                <p class="text-muted mb-3">Publica tu primer departamento en Querétaro para comenzar.</p>
+                <a href="{{ url_for('publicar') }}" class="btn btn-dark rounded-pill px-4">
+                    Publicar departamento
+                </a>
+            </div>
+        {% endif %}
+
+    </main>
+
+    <!-- MODAL DE CONFIRMACIÓN PARA DAR DE BAJA -->
+    <div class="modal fade" id="modalConfirmarBaja" tabindex="-1" aria-labelledby="modalBajaTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold" id="modalBajaTitulo">Confirmar baja de publicación</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2">¿Seguro que deseas dar de baja <strong id="modalBajaNombre">esta publicación</strong>?</p>
+                    <p class="text-muted small mb-0">
+                        Dejará de aparecer en el catálogo público, pero su registro histórico se conservará.
+                    </p>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">
+                        Cancelar
+                    </button>
+                    <form method="POST" id="formConfirmarBaja" action="">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-danger rounded-pill px-4">
+                            Sí, dar de baja
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="text-center mt-auto py-4">
+        © 2026 RENTIFY · Encuentra tu próximo departamento
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const formBaja = document.getElementById("formConfirmarBaja");
+        const nombreBaja = document.getElementById("modalBajaNombre");
+
+        document.querySelectorAll(".btn-abrir-baja").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                formBaja.action = this.getAttribute("data-action");
+                nombreBaja.textContent = this.getAttribute("data-titulo");
+            });
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crear cuenta | RENTIFY</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
+</head>
+<body class="login-page">
+
+    <!-- NAVEGACIÓN -->
+    {% include '_navbar.html' %}
+
+    <!-- FORMULARIO DE REGISTRO -->
+    <main class="login-container">
+        <div class="login-card" style="max-width: 540px;">
+
+            <h2>¡Únete a RENTIFY!</h2>
+            <p class="login-subtitle">Crea tu cuenta y encuentra tu próximo alojamiento.</p>
+
+            <!-- Mensajes de error / éxito -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show mb-3" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('registro_post') }}" novalidate>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <!-- Nombres y Apellidos en la misma fila -->
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label for="nombres" class="form-label">Nombre(s)</label>
+                        <input
+                            type="text"
+                            id="nombres"
+                            name="nombres"
+                            class="form-control"
+                            placeholder="Tu nombre"
+                            maxlength="45"
+                            required>
+                    </div>
+                    <div class="col-6">
+                        <label for="apellidos" class="form-label">Apellidos</label>
+                        <input
+                            type="text"
+                            id="apellidos"
+                            name="apellidos"
+                            class="form-control"
+                            placeholder="Tus apellidos"
+                            maxlength="45"
+                            required>
+                    </div>
+                </div>
+
+                <!-- Fecha de nacimiento -->
+                <div class="mb-3">
+                    <label for="fecha_nacimiento" class="form-label">Fecha de nacimiento</label>
+                    <input
+                        type="date"
+                        id="fecha_nacimiento"
+                        name="fecha_nacimiento"
+                        class="form-control"
+                        max="{{ hoy }}"
+                        required>
+                    <div class="form-text text-muted">Debes tener al menos 18 años.</div>
+                </div>
+
+                <!-- Correo electrónico -->
+                <div class="mb-3">
+                    <label for="correo" class="form-label">Correo electrónico</label>
+                    <input
+                        type="email"
+                        id="correo"
+                        name="correo"
+                        class="form-control"
+                        placeholder="ejemplo@correo.com"
+                        maxlength="60"
+                        required>
+                </div>
+
+                <!-- Teléfono -->
+                <div class="mb-3">
+                    <label for="telefono" class="form-label">Teléfono <span class="text-muted fw-normal">(opcional)</span></label>
+                    <input
+                        type="tel"
+                        id="telefono"
+                        name="telefono"
+                        class="form-control"
+                        placeholder="10 dígitos"
+                        maxlength="15"
+                        pattern="[0-9]{10,15}">
+                </div>
+
+                <!-- Tipo de cuenta -->
+                <div class="mb-3">
+                    <label for="tipo_usuario" class="form-label">¿Cómo deseas utilizar RENTIFY?</label>
+                    <select id="tipo_usuario" name="tipo_usuario" class="form-select" required>
+                        <option value="">Selecciona una opción</option>
+                        <option value="1">🔍 Quiero rentar un alojamiento (Cliente)</option>
+                        <option value="2">🏠 Quiero publicar un alojamiento (Vendedor)</option>
+                    </select>
+                </div>
+
+                <!-- Contraseña -->
+                <div class="mb-3">
+                    <label for="password" class="form-label">Contraseña</label>
+                    <input
+                        type="password"
+                        id="password"
+                        name="password"
+                        class="form-control"
+                        placeholder="Mínimo 6 caracteres"
+                        maxlength="30"
+                        minlength="6"
+                        required>
+                </div>
+
+                <!-- Confirmar contraseña -->
+                <div class="mb-3">
+                    <label for="confirmar_password" class="form-label">Confirmar contraseña</label>
+                    <input
+                        type="password"
+                        id="confirmar_password"
+                        name="confirmar_password"
+                        class="form-control"
+                        placeholder="Repite tu contraseña"
+                        maxlength="30"
+                        required>
+                    <div id="pwd-match-msg" class="form-text"></div>
+                </div>
+
+                <button type="submit" class="login-button" id="btn-registro">
+                    Crear cuenta
+                </button>
+
+            </form>
+
+            <div class="login-divider">
+                ¿Ya tienes una cuenta?
+            </div>
+
+            <a href="{{ url_for('login') }}" class="register-link">
+                Iniciar sesión
+            </a>
+
+        </div>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Validación en tiempo real: contraseñas coinciden
+        const pwd = document.getElementById('password');
+        const pwd2 = document.getElementById('confirmar_password');
+        const msg = document.getElementById('pwd-match-msg');
+        const btn = document.getElementById('btn-registro');
+
+        function checkPasswords() {
+            if (pwd2.value.length === 0) {
+                msg.textContent = '';
+                msg.className = 'form-text';
+                return;
+            }
+            if (pwd.value === pwd2.value) {
+                msg.textContent = '✓ Las contraseñas coinciden';
+                msg.className = 'form-text text-success';
+                btn.disabled = false;
+            } else {
+                msg.textContent = '✗ Las contraseñas no coinciden';
+                msg.className = 'form-text text-danger';
+                btn.disabled = true;
+            }
+        }
+
+        pwd.addEventListener('input', checkPasswords);
+        pwd2.addEventListener('input', checkPasswords);
+
+        // Validación de edad mínima (18 años)
+        const fechaInput = document.getElementById('fecha_nacimiento');
+        fechaInput.addEventListener('change', function () {
+            const hoy = new Date();
+            const nacimiento = new Date(this.value);
+            let edad = hoy.getFullYear() - nacimiento.getFullYear();
+            const m = hoy.getMonth() - nacimiento.getMonth();
+            if (m < 0 || (m === 0 && hoy.getDate() < nacimiento.getDate())) edad--;
+
+            if (edad < 18) {
+                this.setCustomValidity('Debes tener al menos 18 años para registrarte.');
+                this.classList.add('is-invalid');
+            } else {
+                this.setCustomValidity('');
+                this.classList.remove('is-invalid');
+            }
+        });
+    </script>
+</body>
+</html>

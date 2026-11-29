@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+  <rect width="800" height="500" fill="#f4f4f6"/>
+  <rect x="260" y="130" width="280" height="230" rx="16" fill="#ffffff" stroke="#dddddd" stroke-width="4"/>
+  <path d="M240 165 L400 75 L560 165" fill="none" stroke="#ff385c" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="305" y="185" width="60" height="55" rx="6" fill="#ffe4e9" stroke="#ff385c" stroke-width="3"/>
+  <rect x="435" y="185" width="60" height="55" rx="6" fill="#ffe4e9" stroke="#ff385c" stroke-width="3"/>
+  <rect x="368" y="265" width="64" height="95" rx="6" fill="#ff385c"/>
+  <text x="400" y="425" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#717171">RENTIFY · Departamento</text>
+</svg>

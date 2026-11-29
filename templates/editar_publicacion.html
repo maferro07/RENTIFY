@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Editar publicación | RENTIFY</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
+</head>
+
+<body class="publish-page d-flex flex-column min-vh-100">
+
+    <!-- NAVEGACIÓN -->
+    {% include '_navbar.html' %}
+
+    <!-- FORMULARIO DE EDICIÓN -->
+    <main class="publish-container flex-grow-1">
+
+        <div class="publish-card">
+
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 publish-heading">
+                <div>
+                    <h2>Editar publicación</h2>
+                    <p class="mb-0">Actualiza los datos de tu departamento. Se pedirá confirmación antes de guardar.</p>
+                </div>
+                <a href="{{ url_for('mis_publicaciones') }}" class="btn btn-outline-secondary rounded-pill px-3">
+                    Cancelar y volver
+                </a>
+            </div>
+
+            <!-- Mensajes de error / éxito -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show mb-4" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form id="formEditar" method="POST" action="{{ url_for('editar_publicacion', id_publicacion=id_publicacion) }}" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="mb-4">
+                    <label for="titulo" class="form-label">Nombre o título de la publicación</label>
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="titulo"
+                        name="titulo"
+                        maxlength="120"
+                        value="{{ form_data.titulo }}"
+                        required>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-12 col-md-6">
+                        <label for="id_tipo_inmueble" class="form-label">Tipo de inmueble</label>
+                        <select class="form-select" id="id_tipo_inmueble" name="id_tipo_inmueble" required>
+                            <option value="" disabled>Selecciona una opción</option>
+                            {% for tipo in catalogs.tipos_inmueble %}
+                                <option
+                                    value="{{ tipo.id_tipo_inmueble }}"
+                                    {{ 'selected' if form_data.id_tipo_inmueble == (tipo.id_tipo_inmueble|string) }}>
+                                    {{ tipo.tipo }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-6">
+                        <label for="precio" class="form-label">Precio mensual (MXN)</label>
+                        <input
+                            type="number"
+                            class="form-control"
+                            id="precio"
+                            name="precio"
+                            min="1"
+                            max="99999999.99"
+                            step="0.01"
+                            value="{{ form_data.precio }}"
+                            required>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="id_colonia" class="form-label">Colonia (Santiago de Querétaro)</label>
+                    <select class="form-select" id="id_colonia" name="id_colonia" required>
+                        <option value="" disabled>Selecciona una colonia de Querétaro</option>
+                        {% for col in catalogs.colonias %}
+                            <option
+                                value="{{ col.id_colonia }}"
+                                data-cp="{{ col.codigo_postal }}"
+                                {{ 'selected' if form_data.id_colonia == (col.id_colonia|string) }}>
+                                {{ col.nombre }} (CP {{ col.codigo_postal }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <div id="cpColoniaInfo" class="form-text text-muted mt-1">
+                        Alcance limitado a colonias registradas en la ciudad de Querétaro.
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-12 col-md-6">
+                        <label for="latitud" class="form-label">Latitud</label>
+                        <input
+                            type="number"
+                            class="form-control"
+                            id="latitud"
+                            name="latitud"
+                            step="any"
+                            min="-90"
+                            max="90"
+                            value="{{ form_data.latitud }}"
+                            required>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="longitud" class="form-label">Longitud</label>
+                        <input
+                            type="number"
+                            class="form-control"
+                            id="longitud"
+                            name="longitud"
+                            step="any"
+                            min="-180"
+                            max="180"
+                            value="{{ form_data.longitud }}"
+                            required>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="descripcion" class="form-label">Descripción del departamento</label>
+                    <textarea
+                        class="form-control"
+                        id="descripcion"
+                        name="descripcion"
+                        rows="4"
+                        maxlength="2000"
+                        required>{{ form_data.descripcion }}</textarea>
+                </div>
+
+                {% if catalogs.tipos_interes %}
+                <div class="mb-4">
+                    <label class="form-label">Características del departamento</label>
+                    <div class="row g-3">
+                        {% for interes in catalogs.tipos_interes %}
+                            <div class="col-12 col-md-6">
+                                <label for="interes_{{ interes.id_tipo_interes }}" class="form-label small text-muted mb-1">
+                                    {{ interes.tipo }}
+                                </label>
+                                <select
+                                    class="form-select"
+                                    id="interes_{{ interes.id_tipo_interes }}"
+                                    name="interes_{{ interes.id_tipo_interes }}">
+                                    <option value="">Sin especificar</option>
+                                    {% for ex in catalogs.existencias_interes %}
+                                        <option
+                                            value="{{ ex.id_existencia_interes }}"
+                                            {{ 'selected' if form_data.intereses.get(interes.id_tipo_interes) == (ex.id_existencia_interes|string) }}>
+                                            {{ ex.estado }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- FOTOGRAFÍA (OPCIONAL EN EDICIÓN) -->
+                <div class="mb-4">
+                    <label for="fotoAlojamiento" class="form-label">Fotografía del departamento (opcional)</label>
+
+                    <input
+                        type="file"
+                        class="form-control"
+                        id="fotoAlojamiento"
+                        name="foto"
+                        accept="image/jpeg,image/png,image/webp"
+                    >
+
+                    <small class="text-muted">
+                        Si no seleccionas una nueva foto, se conservará la fotografía actual.
+                    </small>
+
+                    <div class="preview-container mt-3" id="contenedorPreview" style="display: block;">
+                        <img id="previewImagen" src="{{ foto_actual_url }}" alt="Fotografía actual del departamento">
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 flex-wrap">
+                    <a href="{{ url_for('mis_publicaciones') }}" class="btn btn-outline-secondary rounded-3 py-3 px-4 fw-semibold">
+                        Cancelar
+                    </a>
+                    <button type="button" id="btnAbrirConfirmacionGuardar" class="publish-button flex-grow-1" style="width: auto;">
+                        Guardar cambios
+                    </button>
+                </div>
+
+                <p id="mensajeEdicion" class="mt-3 text-center mb-0"></p>
+
+            </form>
+
+        </div>
+
+    </main>
+
+    <!-- MODAL DE CONFIRMACIÓN ANTES DE GUARDAR EDICIÓN -->
+    <div class="modal fade" id="modalConfirmarEdicion" tabindex="-1" aria-labelledby="modalEdicionTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold" id="modalEdicionTitulo">Confirmar cambios</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0">¿Deseas guardar los cambios realizados en esta publicación?</p>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">
+                        Cancelar
+                    </button>
+                    <button type="button" class="btn btn-dark rounded-pill px-4" id="btnConfirmarGuardar">
+                        Confirmar y guardar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="text-center py-4 mt-auto">
+        © 2026 RENTIFY · Encuentra tu próximo departamento
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const selectColonia = document.getElementById("id_colonia");
+        const cpColoniaInfo = document.getElementById("cpColoniaInfo");
+
+        function actualizarCodigoPostal() {
+            const opt = selectColonia.options[selectColonia.selectedIndex];
+            const cp = opt ? opt.getAttribute("data-cp") : "";
+            if (cp) {
+                cpColoniaInfo.textContent = `Código postal: ${cp} · Ciudad: Querétaro`;
+            }
+        }
+
+        selectColonia.addEventListener("change", actualizarCodigoPostal);
+        actualizarCodigoPostal();
+
+        const inputFoto = document.getElementById("fotoAlojamiento");
+        const preview = document.getElementById("previewImagen");
+        const fotoOriginalSrc = "{{ foto_actual_url }}";
+        const mensaje = document.getElementById("mensajeEdicion");
+
+        inputFoto.addEventListener("change", function () {
+            const archivo = this.files[0];
+            mensaje.textContent = "";
+
+            if (!archivo) {
+                preview.src = fotoOriginalSrc;
+                return;
+            }
+
+            if (!archivo.type.startsWith("image/") || archivo.size > 5 * 1024 * 1024) {
+                preview.src = fotoOriginalSrc;
+                mensaje.style.color = "#dc3545";
+                mensaje.textContent = "Selecciona una imagen válida (JPG, PNG o WEBP) de máximo 5 MB.";
+                return;
+            }
+
+            const lector = new FileReader();
+            lector.onload = function (e) {
+                preview.src = e.target.result;
+            };
+            lector.readAsDataURL(archivo);
+        });
+
+        const formulario = document.getElementById("formEditar");
+        const btnAbrirModal = document.getElementById("btnAbrirConfirmacionGuardar");
+        const btnConfirmar = document.getElementById("btnConfirmarGuardar");
+        const modalConfirmar = new bootstrap.Modal(document.getElementById("modalConfirmarEdicion"));
+
+        function validarEdicion() {
+            const titulo = document.getElementById("titulo").value.trim();
+            const tipo = document.getElementById("id_tipo_inmueble").value;
+            const colonia = document.getElementById("id_colonia").value;
+            const precio = Number(document.getElementById("precio").value);
+            const lat = Number(document.getElementById("latitud").value);
+            const lon = Number(document.getElementById("longitud").value);
+            const descripcion = document.getElementById("descripcion").value.trim();
+            const foto = inputFoto.files[0];
+
+            if (!titulo || !tipo || !colonia || !descripcion) {
+                mensaje.style.color = "#dc3545";
+                mensaje.textContent = "Completa todos los campos obligatorios.";
+                return false;
+            }
+
+            if (!Number.isFinite(precio) || precio <= 0) {
+                mensaje.style.color = "#dc3545";
+                mensaje.textContent = "Ingresa un precio mensual válido mayor a 0.";
+                return false;
+            }
+
+            if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+                mensaje.style.color = "#dc3545";
+                mensaje.textContent = "Verifica el rango de latitud (-90 a 90) y longitud (-180 a 180).";
+                return false;
+            }
+
+            if (foto && (!foto.type.startsWith("image/") || foto.size > 5 * 1024 * 1024)) {
+                mensaje.style.color = "#dc3545";
+                mensaje.textContent = "La nueva fotografía debe ser JPG, PNG o WEBP de máximo 5 MB.";
+                return false;
+            }
+
+            mensaje.textContent = "";
+            return true;
+        }
+
+        btnAbrirModal.addEventListener("click", function () {
+            if (validarEdicion()) {
+                modalConfirmar.show();
+            }
+        });
+
+        btnConfirmar.addEventListener("click", function () {
+            btnConfirmar.disabled = true;
+            formulario.submit();
+        });
+    </script>
+
+</body>
+</html>

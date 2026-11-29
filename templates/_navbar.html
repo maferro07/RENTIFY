@@ -1,0 +1,58 @@
+<!-- Barra de navegación dinámica según la sesión de Flask -->
+<nav class="navbar navbar-expand-lg bg-white border-bottom">
+    <div class="container">
+
+        <a class="navbar-brand logo" href="{{ url_for('inicio') }}">
+            RENTIFY
+        </a>
+
+        <div class="ms-auto d-flex align-items-center flex-wrap gap-2 gap-md-3">
+
+            {% if request.endpoint != 'inicio' %}
+                <a href="{{ url_for('inicio') }}" class="btn btn-outline-dark rounded-pill px-4">
+                    Volver al inicio
+                </a>
+            {% endif %}
+
+            {% if "id_usuario" in session %}
+
+                {% if session.get("id_tipo_usuario") == 1 %}
+                    <a href="{{ url_for('mis_favoritos') }}" class="nav-link">
+                        Mis favoritos
+                    </a>
+                {% endif %}
+
+                {% if session.get("id_tipo_usuario") == 2 %}
+                    <a href="{{ url_for('publicar') }}" class="nav-link">
+                        Publica tu departamento
+                    </a>
+                    <a href="{{ url_for('mis_publicaciones') }}" class="nav-link">
+                        Mis publicaciones
+                    </a>
+                {% endif %}
+
+                <a href="{{ url_for('cuenta') }}" class="btn btn-light border rounded-pill px-3 fw-semibold text-dark">
+                    {{ session.get("nombres") or "Mi cuenta" }}
+                </a>
+
+                <a href="{{ url_for('logout') }}" class="btn btn-outline-secondary rounded-pill px-3">
+                    Cerrar sesión
+                </a>
+
+            {% else %}
+
+                {% if request.endpoint not in ['login', 'login_post', 'registro', 'registro_post'] %}
+                    <a href="{{ url_for('publicar') }}" class="nav-link">
+                        Publica tu departamento
+                    </a>
+                {% endif %}
+
+                <a href="{{ url_for('login') }}" class="btn btn-dark rounded-pill px-4">
+                    Iniciar sesión
+                </a>
+
+            {% endif %}
+
+        </div>
+    </div>
+</nav>
