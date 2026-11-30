@@ -18,6 +18,7 @@ Para conservar intacta la base `viviendas_proyecto`, usa un esquema separado par
    2. `002_publicaciones_campos_y_vigencia.sql`
    3. `003_catalogo_tipos_interes.sql`
    4. `004_favoritos_unicidad.sql`
+   5. `005_intereses_usuario_unicidad.sql`
 
 ## B. Instalación existente con datos previos
 
@@ -27,3 +28,4 @@ Si ya cuentas con un esquema con datos previos (sin volver a importar el dump), 
 2. `002_publicaciones_campos_y_vigencia.sql` — agrega `titulo`, `descripcion`, `activa` y `fecha_publicacion` a `publicaciones` con valores por defecto compatibles.
 3. `003_catalogo_tipos_interes.sql` — carga el catálogo inicial acotado de características (`Admite mascotas`, `Amueblado`, `Estacionamiento`, `Gimnasio`, `Elevador`) sin duplicar registros existentes.
 4. `004_favoritos_unicidad.sql` — comprueba y depura posibles duplicados previos en `favoritos` antes de añadir la restricción única `(id_usuario, id_publicacion)`.
+5. `005_intereses_usuario_unicidad.sql` — elimina posibles duplicados en `intereses_usuario` y añade la restricción única `(id_usuario, id_tipo_interes)` que respalda «Mis preferencias».
