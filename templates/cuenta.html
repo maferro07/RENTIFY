@@ -171,6 +171,57 @@
                 </div>
             </div>
 
+            {% if session.get('id_tipo_usuario') == 1 %}
+            <!-- MIS PREFERENCIAS (SOLO CLIENTE) -->
+            <div class="col-12" id="mis-preferencias">
+                <div class="publish-card border" style="max-width: 100%;">
+                    <h4 class="fw-bold mb-1">Mis preferencias</h4>
+                    <p class="text-muted mb-4">
+                        Elige las características que buscas. En el inicio verás, en «Según tus preferencias»,
+                        solo los departamentos que cumplan <strong>todas</strong> las que marques.
+                        Si no marcas ninguna, verás el catálogo general.
+                    </p>
+
+                    {% if tipos_interes %}
+                    <form method="POST" action="{{ url_for('cuenta_preferencias') }}" id="formPreferencias">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                        <div class="row g-3 mb-4">
+                            {% for tipo in tipos_interes %}
+                            <div class="col-12 col-sm-6 col-lg-4">
+                                <div class="form-check border rounded-3 px-5 py-3 h-100">
+                                    <input
+                                        class="form-check-input pref-check"
+                                        type="checkbox"
+                                        name="preferencias"
+                                        id="pref{{ tipo.id_tipo_interes }}"
+                                        value="{{ tipo.id_tipo_interes }}"
+                                        {{ 'checked' if tipo.id_tipo_interes in preferencias_ids }}>
+                                    <label class="form-check-label fw-semibold" for="pref{{ tipo.id_tipo_interes }}">
+                                        {{ tipo.tipo }}
+                                    </label>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="submit" class="publish-button px-4" style="width: auto;">
+                                Guardar preferencias
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary rounded-pill px-4" id="btn-desmarcar-prefs">
+                                Desmarcar todas
+                            </button>
+                        </div>
+                        <div class="form-text mt-2">«Desmarcar todas» solo limpia las casillas; presiona «Guardar preferencias» para aplicar el cambio.</div>
+                    </form>
+                    {% else %}
+                        <p class="text-muted mb-0">Aún no hay características disponibles para elegir.</p>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
         </div>
         {% endif %}
 
@@ -183,6 +234,13 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+        const btnDesmarcar = document.getElementById('btn-desmarcar-prefs');
+        if (btnDesmarcar) {
+            btnDesmarcar.addEventListener('click', function () {
+                document.querySelectorAll('.pref-check').forEach(function (c) { c.checked = false; });
+            });
+        }
+
         const nuevaPwd = document.getElementById('nueva_password');
         const confirmarPwd = document.getElementById('confirmar_password');
         const matchMsg = document.getElementById('pwd-match-msg');

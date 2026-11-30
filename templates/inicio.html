@@ -31,10 +31,34 @@
 
         <!-- TÍTULO -->
         <section>
-            <h2 class="section-title">
-                Departamentos para descubrir
-            </h2>
-            <p>Encuentra departamentos en renta en Querétaro.</p>
+            {% if modo_preferencias %}
+                <h2 class="section-title">
+                    Según tus preferencias
+                </h2>
+                <p class="mb-2">
+                    Departamentos activos que cumplen <strong>todas</strong> tus características elegidas:
+                </p>
+                <div class="property-quick-info mb-2">
+                    {% for pref in preferencias %}
+                        <span>{{ pref.tipo }}</span>
+                    {% endfor %}
+                </div>
+                <p class="mb-0">
+                    <a href="{{ url_for('cuenta') }}#mis-preferencias">Editar mis preferencias</a>
+                    ·
+                    <a href="{{ url_for('inicio', todos=1, id_colonia=filtros.id_colonia or None, precio_min=filtros.precio_min or None, precio_max=filtros.precio_max or None) }}">Ver catálogo general</a>
+                </p>
+            {% else %}
+                <h2 class="section-title">
+                    Departamentos para descubrir
+                </h2>
+                <p>Encuentra departamentos en renta en Querétaro.</p>
+                {% if ver_todos and preferencias %}
+                    <p class="mb-0">
+                        <a href="{{ url_for('inicio', id_colonia=filtros.id_colonia or None, precio_min=filtros.precio_min or None, precio_max=filtros.precio_max or None) }}">Ver según mis preferencias</a>
+                    </p>
+                {% endif %}
+            {% endif %}
         </section>
 
         <!-- CATEGORÍA -->
@@ -48,6 +72,9 @@
         <!-- BUSCADOR FUNCIONAL -->
         <section class="mt-4">
             <form method="GET" action="{{ url_for('inicio') }}" class="search-container">
+                {% if ver_todos %}
+                    <input type="hidden" name="todos" value="1">
+                {% endif %}
                 <div>
                     <label for="filtroColonia">Colonia (Querétaro)</label>
                     <select id="filtroColonia" name="id_colonia" class="search-select">
@@ -93,7 +120,7 @@
 
             {% if hay_filtros %}
                 <div class="text-center mb-3">
-                    <a href="{{ url_for('inicio') }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                    <a href="{{ url_for('inicio', todos=1 if ver_todos else None) }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
                         Limpiar filtros
                     </a>
                 </div>
@@ -187,7 +214,27 @@
                 </div>
             {% else %}
                 <div class="text-center py-5 border rounded-4 bg-light">
-                    {% if hay_filtros %}
+                    {% if modo_preferencias %}
+                        <h5 class="fw-bold mb-2">
+                            {% if hay_filtros %}
+                                Ningún departamento cumple tus preferencias con esos filtros
+                            {% else %}
+                                Por ahora ningún departamento cumple todas tus preferencias
+                            {% endif %}
+                        </h5>
+                        <p class="text-muted mb-3">
+                            Buscamos departamentos activos con: {{ preferencias | map(attribute='tipo') | join(', ') }}.
+                            Prueba quitar alguna preferencia o revisa el catálogo general.
+                        </p>
+                        <div class="d-flex justify-content-center flex-wrap gap-2">
+                            <a href="{{ url_for('inicio', todos=1) }}" class="btn btn-dark rounded-pill px-4">
+                                Ver catálogo general
+                            </a>
+                            <a href="{{ url_for('cuenta') }}#mis-preferencias" class="btn btn-outline-dark rounded-pill px-4">
+                                Editar mis preferencias
+                            </a>
+                        </div>
+                    {% elif hay_filtros %}
                         <h5 class="fw-bold mb-2">No se encontraron departamentos con esos filtros</h5>
                         <p class="text-muted mb-3">Prueba ajustando la colonia o el rango de renta mensual.</p>
                         <a href="{{ url_for('inicio') }}" class="btn btn-dark rounded-pill px-4">

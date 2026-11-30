@@ -247,6 +247,26 @@ def _split_coordinates(coordenadas: str | None) -> tuple[str, str]:
     return "", ""
 
 
+def _load_interest_catalog(cursor) -> list[dict]:
+    cursor.execute(
+        "SELECT id_tipo_interes, tipo FROM tipos_interes ORDER BY tipo ASC, id_tipo_interes ASC"
+    )
+    return cursor.fetchall()
+
+
+def _load_user_preferences(cursor, id_usuario: int) -> list[dict]:
+    """Preferencias guardadas del usuario (sin duplicados), con el nombre del tipo de interés."""
+    cursor.execute(
+        """SELECT DISTINCT ti.id_tipo_interes, ti.tipo
+           FROM intereses_usuario iu
+           INNER JOIN tipos_interes ti ON iu.id_tipo_interes = ti.id_tipo_interes
+           WHERE iu.id_usuario = %s
+           ORDER BY ti.tipo ASC, ti.id_tipo_interes ASC""",
+        (id_usuario,),
+    )
+    return cursor.fetchall()
+
+
 # ─────────────────────────────────────────────
 #  DECORADORES DE SESIÓN Y ROL
 # ─────────────────────────────────────────────
@@ -518,6 +538,8 @@ def inicio():
     precio_min_raw = request.args.get("precio_min", "").strip()
     precio_max_raw = request.args.get("precio_max", "").strip()
 
+    ver_todos = request.args.get("todos", "").strip() == "1"
+
     id_colonia_filtro = int(colonia_raw) if colonia_raw.isdigit() else None
     precio_min = _parse_optional_nonnegative_decimal(precio_min_raw) if precio_min_raw else None
     precio_max = _parse_optional_nonnegative_decimal(precio_max_raw) if precio_max_raw else None
@@ -534,7 +556,9 @@ def inicio():
     colonias = []
     publicaciones = []
     favoritos_ids: set[int] = set()
+    preferencias: list[dict] = []
     hay_filtros = bool(id_colonia_filtro or precio_min is not None or precio_max is not None)
+    es_cliente = session.get("id_tipo_usuario") == ROL_CLIENTE and "id_usuario" in session
 
     conn = None
     cursor = None
@@ -543,6 +567,8 @@ def inicio():
         cursor = conn.cursor(dictionary=True)
 
         colonias = _load_colonias(cursor)
+        if es_cliente:
+            preferencias = _load_user_preferences(cursor, session["id_usuario"])
 
         query = """
             SELECT
@@ -582,12 +608,28 @@ def inicio():
             query += " AND i.precio <= %s"
             params.append(precio_max)
 
+        # «Según tus preferencias»: el departamento debe tener marcada como «Sí»
+        # TODAS las características elegidas por el cliente.
+        if preferencias and not ver_todos:
+            for pref in preferencias:
+                query += """
+                    AND EXISTS (
+                        SELECT 1
+                        FROM intereses_inmueble ii
+                        INNER JOIN existencias_interes ei
+                            ON ii.id_existencia_interes = ei.id_existencia_interes
+                        WHERE ii.id_inmueble = i.id_inmueble
+                          AND ii.id_tipo_interes = %s
+                          AND ei.estado = 'Sí'
+                    )"""
+                params.append(pref["id_tipo_interes"])
+
         query += " ORDER BY p.id_publicacion DESC"
 
         cursor.execute(query, tuple(params))
         publicaciones = _enrich_publications(cursor, cursor.fetchall())
 
-        if session.get("id_tipo_usuario") == ROL_CLIENTE and "id_usuario" in session:
+        if es_cliente:
             cursor.execute(
                 "SELECT id_publicacion FROM favoritos WHERE id_usuario = %s",
                 (session["id_usuario"],),
@@ -614,6 +656,9 @@ def inicio():
             "precio_max": precio_max_raw if precio_max is not None else "",
         },
         hay_filtros=hay_filtros,
+        preferencias=preferencias,
+        modo_preferencias=bool(preferencias) and not ver_todos,
+        ver_todos=ver_todos,
     )
 
 
@@ -1421,12 +1466,26 @@ def cuenta():
             flash("No se encontró tu usuario. Inicia sesión nuevamente.", "error")
             return redirect(url_for("login"))
 
-        return render_template("cuenta.html", usuario=usuario)
+        tipos_interes = []
+        preferencias_ids: set[int] = set()
+        if session.get("id_tipo_usuario") == ROL_CLIENTE:
+            tipos_interes = _load_interest_catalog(cursor)
+            preferencias_ids = {
+                row["id_tipo_interes"]
+                for row in _load_user_preferences(cursor, session["id_usuario"])
+            }
+
+        return render_template(
+            "cuenta.html",
+            usuario=usuario,
+            tipos_interes=tipos_interes,
+            preferencias_ids=preferencias_ids,
+        )
 
     except mysql.connector.Error:
         app.logger.exception("Error al cargar cuenta")
         flash("No fue posible cargar la información de tu cuenta.", "error")
-        return render_template("cuenta.html", usuario=None)
+        return render_template("cuenta.html", usuario=None, tipos_interes=[], preferencias_ids=set())
     finally:
         if cursor is not None:
             cursor.close()
@@ -1526,7 +1585,65 @@ def cuenta_actualizar():
 
 
 # ─────────────────────────────────────────────
-#  PUNTO DE ENTRADA
+#  CUENTA: MIS PREFERENCIAS (SOLO CLIENTE)
 # ─────────────────────────────────────────────
+@app.route("/cuenta/preferencias", methods=["POST"])
+@role_required(ROL_CLIENTE)
+def cuenta_preferencias():
+    """Reemplaza las preferencias del cliente en sesión por las marcadas en el formulario.
+
+    Sin casillas marcadas se eliminan todas las preferencias (el inicio vuelve al catálogo general).
+    """
+    seleccion_raw = request.form.getlist("preferencias")
+    if any(not valor.isdigit() for valor in seleccion_raw):
+        flash("Se recibió una preferencia no válida. No se guardaron cambios.", "error")
+        return redirect(url_for("cuenta") + "#mis-preferencias")
+    seleccion = {int(valor) for valor in seleccion_raw}  # set: evita duplicados
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        validos = {row["id_tipo_interes"] for row in _load_interest_catalog(cursor)}
+        if not seleccion <= validos:
+            flash("Se recibió una preferencia que no existe en el catálogo. No se guardaron cambios.", "error")
+            return redirect(url_for("cuenta") + "#mis-preferencias")
+
+        if conn.in_transaction:
+            conn.commit()
+        conn.start_transaction()
+        cursor.execute(
+            "DELETE FROM intereses_usuario WHERE id_usuario = %s",
+            (session["id_usuario"],),
+        )
+        for id_tipo_interes in sorted(seleccion):
+            cursor.execute(
+                """INSERT INTO intereses_usuario (id_usuario, id_tipo_interes)
+                   VALUES (%s, %s)""",
+                (session["id_usuario"], id_tipo_interes),
+            )
+        conn.commit()
+
+        if seleccion:
+            flash("Tus preferencias se guardaron.", "success")
+        else:
+            flash("Quitaste todas tus preferencias. Ahora ves el catálogo general.", "success")
+        return redirect(url_for("inicio"), code=303)
+
+    except mysql.connector.Error:
+        if conn is not None:
+            conn.rollback()
+        app.logger.exception("Error al guardar preferencias")
+        flash("No fue posible guardar tus preferencias. Inténtalo de nuevo.", "error")
+        return redirect(url_for("cuenta") + "#mis-preferencias")
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if conn is not None:
+            conn.close()
+
+
 if __name__ == "__main__":
     app.run(debug=True)
