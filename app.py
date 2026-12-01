@@ -24,7 +24,7 @@ from flask import (
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from config import MAX_IMAGE_BYTES, SECRET_KEY, UPLOAD_FOLDER, UPLOAD_SUBDIR
+from config import GEOAPIFY_PUBLIC_API_KEY, MAX_IMAGE_BYTES, SECRET_KEY, UPLOAD_FOLDER, UPLOAD_SUBDIR
 from database import get_connection
 
 app = Flask(__name__)
@@ -741,6 +741,7 @@ def inicio(formato="html"):
         publicaciones=publicaciones,
         colonias=colonias,
         favoritos_ids=favoritos_ids,
+        geoapify_public_api_key=GEOAPIFY_PUBLIC_API_KEY,
         imagen_catalogo_placeholder=url_for("static", filename=DEFAULT_IMAGE_REL),
         filtros=filtros,
         detalles_raw=detalles_raw,

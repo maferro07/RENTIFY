@@ -1,7 +1,8 @@
 {% set titulo = 'Departamento en ' ~ pub.colonia %}
 {% set id_detalle = 'caracteristicas' ~ pub.id_publicacion %}
 {% set favorito = pub.id_publicacion in favoritos_ids %}
-<article class="catalog-card">
+<article class="catalog-card" data-mapa-colonia="{{ pub.colonia }}" data-mapa-cp="{{ pub.codigo_postal or '' }}"
+         data-mapa-precio="{{ pub.precio if pub.precio is not none else '' }}">
     <div class="catalog-card-main">
         <div class="catalog-card-photo">
             <div class="catalog-photo-placeholder" aria-hidden="true">

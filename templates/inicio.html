@@ -8,6 +8,10 @@
     <title>RENTIFY | Departamentos en Querétaro</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    {% if geoapify_public_api_key %}
+        <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet"
+              integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+    {% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
 </head>
 
@@ -176,7 +180,19 @@
                     </div>
                 {% endif %}
             </section>
-            <div class="catalog-map-space" aria-hidden="true"></div>
+            <aside class="catalog-map" aria-labelledby="tituloMapaCatalogo">
+                <div class="catalog-map-heading">
+                    <h2 id="tituloMapaCatalogo">Mapa de departamentos</h2>
+                    <p>Ubicaciones aproximadas por código postal.</p>
+                </div>
+                {% if geoapify_public_api_key %}
+                    <div id="mapaCatalogo" class="catalog-map-canvas" role="region" aria-label="Mapa de departamentos"
+                         data-geoapify-key="{{ geoapify_public_api_key }}"></div>
+                    <p class="catalog-map-status" id="estadoMapaCatalogo" role="status">Cargando mapa…</p>
+                {% else %}
+                    <p class="catalog-map-status">Mapa no disponible.</p>
+                {% endif %}
+            </aside>
         </div>
     </main>
 
@@ -189,5 +205,10 @@
     <script src="{{ url_for('static', filename='js/buscar-colonias.js') }}" defer></script>
 
     <script src="{{ url_for('static', filename='js/catalogo.js') }}" defer></script>
+    {% if geoapify_public_api_key %}
+        <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+                integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+        <script src="{{ url_for('static', filename='js/mapa-catalogo.js') }}" defer></script>
+    {% endif %}
 </body>
 </html>
