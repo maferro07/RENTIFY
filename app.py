@@ -594,6 +594,7 @@ def _fetch_owned_publication(cursor, id_publicacion: int, id_usuario: int) -> tu
 @app.route("/")
 def inicio():
     colonia_raw = request.args.get("id_colonia", "").strip()
+    codigo_postal_raw = request.args.get("codigo_postal", "").strip()
     precio_min_raw = request.args.get("precio_min", "").strip()
     precio_max_raw = request.args.get("precio_max", "").strip()
 
@@ -606,10 +607,13 @@ def inicio():
     for error in errores_detalles:
         flash(error, "error")
 
-    id_colonia_filtro = int(colonia_raw) if colonia_raw.isdigit() else None
+    id_colonia_filtro = int(colonia_raw) if re.fullmatch(r"[0-9]{1,10}", colonia_raw) else None
+    codigo_postal = codigo_postal_raw if re.fullmatch(r"[0-9]{5}", codigo_postal_raw) else ""
     precio_min = _parse_optional_nonnegative_decimal(precio_min_raw) if precio_min_raw else None
     precio_max = _parse_optional_nonnegative_decimal(precio_max_raw) if precio_max_raw else None
 
+    if codigo_postal_raw and not codigo_postal:
+        flash("El código postal debe tener 5 dígitos.", "error")
     if precio_min_raw and precio_min is None:
         flash("El precio mínimo ingresado no es válido.", "error")
     if precio_max_raw and precio_max is None:
@@ -634,6 +638,11 @@ def inicio():
         cursor = conn.cursor(dictionary=True)
 
         colonias = _load_colonias(cursor)
+        if codigo_postal and id_colonia_filtro and not any(
+            colonia["id_colonia"] == id_colonia_filtro and colonia["codigo_postal"] == codigo_postal
+            for colonia in colonias
+        ):
+            id_colonia_filtro = None
         tipos_interes = _load_interest_catalog(cursor)
         amenidades_solicitadas = set(request.args.getlist("amenidad"))
         amenidades = [
@@ -678,6 +687,9 @@ def inicio():
         if id_colonia_filtro:
             query += " AND i.id_colonia = %s"
             params.append(id_colonia_filtro)
+        if codigo_postal:
+            query += " AND cp.numero = %s"
+            params.append(codigo_postal)
         if precio_min is not None:
             query += " AND i.precio >= %s"
             params.append(precio_min)
@@ -729,6 +741,7 @@ def inicio():
     detalles_activos = any(valor is not None for valor in detalles.values())
     filtros = {
         "id_colonia": str(id_colonia_filtro) if id_colonia_filtro else "",
+        "codigo_postal": codigo_postal,
         "precio_min": precio_min_raw if precio_min is not None else "",
         "precio_max": precio_max_raw if precio_max is not None else "",
         "orden": orden,

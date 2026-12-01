@@ -54,6 +54,32 @@ body {
     border-right: 1px solid #eeeeee;
 }
 
+.search-container > .search-location {
+    flex: 1.65;
+}
+
+.search-location-fields {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: 0.75rem;
+    padding-right: 0.75rem;
+}
+
+.search-location :is(input, select):focus-visible {
+    outline: 2px solid #cf2049;
+    outline-offset: 2px;
+}
+
+.search-postal-status {
+    color: #565c64;
+    font-size: 0.75rem;
+    margin: 0;
+}
+
+.search-postal-status:not(:empty) {
+    margin-top: 0.25rem;
+}
+
 .search-container label {
     display: block;
     font-size: 12px;
