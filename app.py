@@ -96,6 +96,14 @@ def _calculate_age(born: date, today: date | None = None) -> int:
     return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
 
 
+def _lock_user_email_changes(cursor) -> None:
+    # The schema has no unique email index. Serialize registration and profile edits.
+    # MySQL releases this lock when the request closes its connection.
+    cursor.execute("SELECT GET_LOCK(SHA2(CONCAT(DATABASE(), ':usuarios:correo'), 256), 5) AS acquired")
+    if cursor.fetchone()["acquired"] != 1:
+        raise mysql.connector.Error("Could not lock user email changes")
+
+
 def _detect_image_extension(data: bytes) -> str | None:
     """Detecta la extensión real de imagen por firma binaria (JPEG, PNG o WEBP)."""
     if len(data) < 12:
@@ -801,9 +809,9 @@ def registro_post():
     cursor = None
     try:
         conn = get_connection()
-        cursor = conn.cursor()
-
-        cursor.execute("SELECT id_usuario FROM usuarios WHERE correo = %s", (correo,))
+        cursor = conn.cursor(dictionary=True)
+        _lock_user_email_changes(cursor)
+        cursor.execute("SELECT id_usuario FROM usuarios WHERE correo = %s LIMIT 1", (correo,))
         if cursor.fetchone():
             flash("Ya existe una cuenta con ese correo electrónico.", "error")
             return render_template("registro.html", hoy=hoy)
@@ -1478,6 +1486,7 @@ def cuenta():
         return render_template(
             "cuenta.html",
             usuario=usuario,
+            hoy=date.today().isoformat(),
             tipos_interes=tipos_interes,
             preferencias_ids=preferencias_ids,
         )
@@ -1491,6 +1500,88 @@ def cuenta():
             cursor.close()
         if conn is not None:
             conn.close()
+
+
+@app.route("/cuenta/perfil", methods=["POST"])
+@login_required
+def cuenta_perfil():
+    nombres = request.form.get("nombres", "").strip()
+    apellidos = request.form.get("apellidos", "").strip()
+    correo = request.form.get("correo", "").strip()
+    telefono = request.form.get("telefono", "").strip() or None
+    fecha_nacimiento = request.form.get("fecha_nacimiento", "").strip()
+
+    errores = []
+    if not nombres or len(nombres) > 45:
+        errores.append("El nombre es obligatorio y debe tener máximo 45 caracteres.")
+    if not apellidos or len(apellidos) > 45:
+        errores.append("Los apellidos son obligatorios y deben tener máximo 45 caracteres.")
+    if len(correo) > 60 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", correo):
+        errores.append("Ingresa un correo electrónico válido (máximo 60 caracteres).")
+    if telefono and not re.fullmatch(r"[0-9]{10,15}", telefono):
+        errores.append("Ingresa un número de teléfono válido (10 a 15 dígitos).")
+    try:
+        nacimiento = datetime.strptime(fecha_nacimiento, "%Y-%m-%d").date()
+        hoy = date.today()
+        edad = _calculate_age(nacimiento, hoy)
+        if nacimiento > hoy:
+            errores.append("La fecha de nacimiento no puede ser futura.")
+        elif edad < 18:
+            errores.append("Debes tener al menos 18 años.")
+    except ValueError:
+        errores.append("Ingresa una fecha de nacimiento válida.")
+
+    if errores:
+        for error in errores:
+            flash(error, "error")
+        return redirect(url_for("cuenta"))
+
+    id_usuario = session["id_usuario"]
+    conn = None
+    cursor = None
+    try:
+        conn = get_connection()
+        cursor = conn.cursor(dictionary=True)
+        _lock_user_email_changes(cursor)
+        cursor.execute("SELECT correo FROM usuarios WHERE id_usuario = %s", (id_usuario,))
+        usuario = cursor.fetchone()
+        if usuario is None:
+            session.clear()
+            flash("No se encontró tu usuario. Inicia sesión nuevamente.", "error")
+            return redirect(url_for("login"))
+
+        if correo != usuario["correo"]:
+            cursor.execute(
+                "SELECT id_usuario FROM usuarios WHERE correo = %s AND id_usuario <> %s LIMIT 1",
+                (correo, id_usuario),
+            )
+            if cursor.fetchone() is not None:
+                flash("Ya existe una cuenta con ese correo electrónico.", "error")
+                return redirect(url_for("cuenta"))
+
+        cursor.execute(
+            """UPDATE usuarios
+               SET nombres = %s, apellidos = %s, fecha_nacimiento = %s,
+                   edad = %s, correo = %s, telefono = %s
+               WHERE id_usuario = %s""",
+            (nombres, apellidos, nacimiento, edad, correo, telefono, id_usuario),
+        )
+        conn.commit()
+        session["nombres"] = nombres
+        session["correo"] = correo
+        flash("Datos personales actualizados correctamente.", "success")
+    except mysql.connector.Error:
+        if conn is not None:
+            conn.rollback()
+        app.logger.exception("Error al actualizar el perfil")
+        flash("No fue posible actualizar tu cuenta. Inténtalo de nuevo.", "error")
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if conn is not None:
+            conn.close()
+
+    return redirect(url_for("cuenta"))
 
 
 @app.route("/cuenta/actualizar", methods=["POST"])

@@ -87,16 +87,40 @@
                 </div>
             </div>
 
-            <!-- ACTUALIZAR TELÉFONO Y CONTRASEÑA -->
+            <!-- EDITAR PERFIL Y CAMBIAR CONTRASEÑA -->
             <div class="col-12 col-lg-6">
                 <div class="publish-card border" style="max-width: 100%;">
-                    <h4 class="fw-bold mb-1">Actualizar información</h4>
-                    <p class="text-muted mb-4">Edita tu número de teléfono o cambia tu contraseña de acceso.</p>
+                    <h4 class="fw-bold mb-4">Editar datos personales</h4>
 
-                    <!-- Formulario: Teléfono -->
-                    <form method="POST" action="{{ url_for('cuenta_actualizar') }}" class="mb-4">
+                    <form method="POST" action="{{ url_for('cuenta_perfil') }}" class="mb-4">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="accion" value="telefono">
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-sm-6">
+                                <label for="nombres" class="form-label">Nombre(s)</label>
+                                <input type="text" id="nombres" name="nombres" class="form-control"
+                                    value="{{ usuario.nombres or '' }}" autocomplete="given-name" maxlength="45" required>
+                            </div>
+                            <div class="col-sm-6">
+                                <label for="apellidos" class="form-label">Apellidos</label>
+                                <input type="text" id="apellidos" name="apellidos" class="form-control"
+                                    value="{{ usuario.apellidos or '' }}" autocomplete="family-name" maxlength="45" required>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="fecha_nacimiento" class="form-label">Fecha de nacimiento</label>
+                            <input type="date" id="fecha_nacimiento" name="fecha_nacimiento" class="form-control"
+                                value="{{ usuario.fecha_nacimiento.isoformat() if usuario.fecha_nacimiento else '' }}"
+                                max="{{ hoy }}" autocomplete="bday" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="correo" class="form-label">Correo electrónico</label>
+                            <input type="email" id="correo" name="correo" class="form-control"
+                                value="{{ usuario.correo or '' }}" autocomplete="email" maxlength="60" required>
+                            <div class="form-text">Usarás este correo para iniciar sesión.</div>
+                        </div>
 
                         <div class="mb-3">
                             <label for="telefono" class="form-label">Teléfono</label>
@@ -106,14 +130,14 @@
                                 name="telefono"
                                 class="form-control"
                                 value="{{ usuario.telefono or '' }}"
-                                placeholder="10 dígitos (opcional)"
+                                autocomplete="tel"
                                 maxlength="15"
                                 pattern="[0-9]{10,15}">
                             <div class="form-text text-muted">Ingresa de 10 a 15 dígitos, o déjalo vacío para quitarlo.</div>
                         </div>
 
                         <button type="submit" class="publish-button">
-                            Guardar teléfono
+                            Guardar datos personales
                         </button>
                     </form>
 
