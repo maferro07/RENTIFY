@@ -26,6 +26,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import GEOAPIFY_PUBLIC_API_KEY, MAX_IMAGE_BYTES, SECRET_KEY, UPLOAD_FOLDER, UPLOAD_SUBDIR
 from database import get_connection
+from ubicacion_postal import CentroPostalNoDisponible, centro_en_area, centro_postal, leer_area_mapa
 
 app = Flask(__name__)
 app.secret_key = SECRET_KEY
@@ -562,9 +563,31 @@ def _fetch_owned_publication(cursor, id_publicacion: int, id_usuario: int) -> tu
 # ─────────────────────────────────────────────
 #  INICIO (CATÁLOGO ACTIVO Y FILTROS)
 # ─────────────────────────────────────────────
+@app.get("/api/centros-postales/<codigo>")
+def api_centro_postal(codigo):
+    if not re.fullmatch(r"[0-9]{5}", codigo):
+        return jsonify(error="El código postal debe tener 5 dígitos."), 400
+    try:
+        with get_connection() as conn, conn.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM codigos_postales WHERE numero = %s LIMIT 1", (codigo,))
+            if cursor.fetchone() is None:
+                return jsonify(centro=None)
+        return jsonify(centro=centro_postal(codigo))
+    except (CentroPostalNoDisponible, mysql.connector.Error):
+        return jsonify(error="No fue posible consultar la ubicación aproximada."), 503
+
+
 @app.route("/")
 @app.route("/api/publicaciones", endpoint="api_publicaciones", defaults={"formato": "json"})
 def inicio(formato="html"):
+    try:
+        area_mapa = leer_area_mapa(request.args)
+    except ValueError as error:
+        if formato == "json":
+            return jsonify(error=str(error)), 400
+        flash(str(error), "error")
+        area_mapa = None
+
     colonia_raw = request.args.get("id_colonia", "").strip()
     codigo_postal_raw = request.args.get("codigo_postal", "").strip()
     precio_min_raw = request.args.get("precio_min", "").strip()
@@ -705,6 +728,20 @@ def inicio(formato="html"):
         if conn is not None:
             conn.close()
 
+    if area_mapa:
+        try:
+            codigos_visibles = {
+                codigo for codigo in {pub["codigo_postal"] for pub in publicaciones if pub["codigo_postal"]}
+                if (centro := centro_postal(codigo)) is not None and centro_en_area(centro, area_mapa)
+            }
+            publicaciones = [pub for pub in publicaciones if pub["codigo_postal"] in codigos_visibles]
+        except CentroPostalNoDisponible:
+            mensaje = "No fue posible buscar en esta zona. Vuelve a intentarlo."
+            if formato == "json":
+                return jsonify(error=mensaje), 503
+            flash(mensaje, "error")
+            area_mapa = None
+
     if formato == "json":
         return jsonify(publicaciones=[
             {
@@ -742,13 +779,15 @@ def inicio(formato="html"):
         colonias=colonias,
         favoritos_ids=favoritos_ids,
         geoapify_public_api_key=GEOAPIFY_PUBLIC_API_KEY,
+        area_mapa=area_mapa,
+        vista_mapa=request.args.get("vista") == "mapa",
         imagen_catalogo_placeholder=url_for("static", filename=DEFAULT_IMAGE_REL),
         filtros=filtros,
         detalles_raw=detalles_raw,
         campos_detalle=DETALLES_INMUEBLE,
         tipos_interes=tipos_interes,
         ordenes=ORDENES_CATALOGO,
-        hay_filtros=bool(parametros_busqueda),
+        hay_filtros=bool(parametros_busqueda or area_mapa),
         filtros_abiertos=bool(detalles_activos or errores_detalles or amenidades),
     )
 

@@ -11,6 +11,8 @@
     {% if geoapify_public_api_key %}
         <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet"
               integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+        <link href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" rel="stylesheet"
+              integrity="sha256-YU3qCpj/P06tdPBJGPax0bm6Q1wltfwjsho5TR4+TYc=" crossorigin="anonymous">
     {% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
 </head>
@@ -41,6 +43,11 @@
 
         <section aria-label="Búsqueda de departamentos">
             <form method="GET" action="{{ url_for('inicio') }}" class="catalog-search" novalidate>
+                {% if area_mapa %}
+                    {% for limite, valor in area_mapa.items() %}
+                        <input type="hidden" name="{{ limite }}" value="{{ valor }}">
+                    {% endfor %}
+                {% endif %}
                 <div class="search-container">
                     <div class="search-field search-location">
                         <div class="search-location-fields">
@@ -180,20 +187,42 @@
                     </div>
                 {% endif %}
             </section>
-            <aside class="catalog-map" aria-labelledby="tituloMapaCatalogo">
+            <aside class="catalog-map" id="panelMapaCatalogo" aria-labelledby="tituloMapaCatalogo">
                 <div class="catalog-map-heading">
                     <h2 id="tituloMapaCatalogo">Mapa de departamentos</h2>
                     <p>Ubicaciones aproximadas por código postal.</p>
                 </div>
                 {% if geoapify_public_api_key %}
-                    <div id="mapaCatalogo" class="catalog-map-canvas" role="region" aria-label="Mapa de departamentos"
-                         data-geoapify-key="{{ geoapify_public_api_key }}"></div>
+                    <div class="catalog-map-frame">
+                        <div id="mapaCatalogo" class="catalog-map-canvas" role="region" aria-label="Mapa de departamentos"
+                             data-geoapify-key="{{ geoapify_public_api_key }}"
+                             data-centro-url="{{ url_for('api_centro_postal', codigo='00000') }}"
+                             data-area='{{ area_mapa|tojson }}' data-vista-mapa="{{ 'true' if vista_mapa else 'false' }}"></div>
+                        <button type="button" id="buscarZonaMapa" class="catalog-secondary catalog-map-area" hidden>
+                            Buscar en esta zona
+                        </button>
+                    </div>
                     <p class="catalog-map-status" id="estadoMapaCatalogo" role="status">Cargando mapa…</p>
+                    <div class="catalog-map-preview" id="vistaPreviaMapa" hidden>
+                        <div class="catalog-map-preview-photo">
+                            {{ icono('casa') }}
+                            <img id="fotoVistaPreviaMapa" alt="" hidden>
+                        </div>
+                        <div class="catalog-map-preview-content">
+                            <strong id="precioVistaPreviaMapa"></strong>
+                            <p id="coloniaVistaPreviaMapa"></p>
+                            <a id="enlaceVistaPreviaMapa" class="catalog-reset" href="#listaAlojamientos">Ver detalle</a>
+                        </div>
+                    </div>
                 {% else %}
                     <p class="catalog-map-status">Mapa no disponible.</p>
                 {% endif %}
             </aside>
         </div>
+        {% if geoapify_public_api_key %}
+            <button type="button" class="catalog-map-toggle" id="alternarMapaCatalogo"
+                    aria-controls="panelMapaCatalogo" aria-expanded="false" hidden>Mapa</button>
+        {% endif %}
     </main>
 
     <!-- PIE DE PÁGINA -->
@@ -208,6 +237,8 @@
     {% if geoapify_public_api_key %}
         <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
                 integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+        <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"
+                integrity="sha256-Hk4dIpcqOSb0hZjgyvFOP+cEmDXUKKNE/tT542ZbNQg=" crossorigin="anonymous" defer></script>
         <script src="{{ url_for('static', filename='js/mapa-catalogo.js') }}" defer></script>
     {% endif %}
 </body>
