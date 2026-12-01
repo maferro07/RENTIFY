@@ -42,6 +42,18 @@ ROL_VENDEDOR = 2
 
 DEFAULT_IMAGE_REL = "img/departamento-default.svg"
 ALLOWED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
+DETALLES_INMUEBLE = {
+    "recamaras": ("Recámaras", "0", "255", "1"),
+    "banos": ("Baños", "0", "255", "0.5"),
+    "estacionamientos": ("Cajones de estacionamiento", "0", "255", "1"),
+    "superficie_construida": ("Superficie construida (m²)", "0.01", "999999.99", "0.01"),
+}
+ORDENES_CATALOGO = {
+    "recientes": ("Más recientes", "p.id_publicacion DESC"),
+    "precio_asc": ("Menor precio", "i.precio IS NULL, i.precio ASC, p.id_publicacion DESC"),
+    "precio_desc": ("Mayor precio", "i.precio DESC, p.id_publicacion DESC"),
+    "superficie_desc": ("Mayor superficie", "i.superficie_construida DESC, p.id_publicacion DESC"),
+}
 MOTIVOS_BAJA = {
     "rentado_rentify": "Ya se rentó (por Rentify)",
     "rentado_otro_medio": "Ya se rentó (por otro medio)",
@@ -369,6 +381,7 @@ def _load_publish_catalogs(cursor) -> dict:
         "tipos_inmueble": tipos_inmueble,
         "tipos_interes": tipos_interes,
         "existencias_interes": existencias_interes,
+        "detalles_inmueble": DETALLES_INMUEBLE,
     }
 
 
@@ -418,6 +431,7 @@ def _validate_listing_form(catalogs: dict, require_photo: bool) -> tuple[dict, d
     valid_existencias = {row["id_existencia_interes"] for row in catalogs["existencias_interes"]}
 
     errores = []
+    detalles_raw, detalles = _leer_detalles_inmueble(request.form, errores)
     for tipo_id in valid_tipos_interes:
         val_raw = request.form.get(f"interes_{tipo_id}", "").strip()
         raw_intereses_form[tipo_id] = val_raw
@@ -436,6 +450,7 @@ def _validate_listing_form(catalogs: dict, require_photo: bool) -> tuple[dict, d
         "longitud": longitud_raw,
         "descripcion": descripcion,
         "intereses": raw_intereses_form,
+        "detalles": detalles_raw,
     }
 
     if not titulo or len(titulo) > 120:
@@ -502,11 +517,30 @@ def _validate_listing_form(catalogs: dict, require_photo: bool) -> tuple[dict, d
         "precio": precio,
         "coordenadas": coordenadas,
         "selected_intereses": selected_intereses,
+        "detalles": detalles,
         "has_new_photo": has_new_photo,
         "image_bytes": image_bytes,
         "detected_ext": detected_ext,
     }
     return form_data, payload, errores
+
+
+def _leer_detalles_inmueble(datos, errores: list[str], sufijo: str = "") -> tuple[dict, dict]:
+    originales = {}
+    valores = {}
+    for campo, (etiqueta, minimo, maximo, paso) in DETALLES_INMUEBLE.items():
+        texto = datos.get(f"{campo}{sufijo}", "").strip()
+        originales[campo] = texto
+        valores[campo] = None
+        if not texto:
+            continue
+        if re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,2})?", texto):
+            valor = Decimal(texto)
+            if Decimal(minimo) <= valor <= Decimal(maximo) and valor % Decimal(paso) == 0:
+                valores[campo] = valor
+                continue
+        errores.append(f"{etiqueta}: ingresa un valor entre {minimo} y {maximo}, en incrementos de {paso}.")
+    return originales, valores
 
 
 def _fetch_owned_publication(cursor, id_publicacion: int, id_usuario: int) -> tuple[str, dict | None]:
@@ -527,6 +561,10 @@ def _fetch_owned_publication(cursor, id_publicacion: int, id_usuario: int) -> tu
                p.fecha_publicacion,
                i.id_inmueble,
                i.precio,
+               i.recamaras,
+               i.banos,
+               i.estacionamientos,
+               i.superficie_construida,
                i.coordenadas,
                i.id_colonia,
                i.id_tipo_inmueble,
@@ -560,6 +598,13 @@ def inicio():
     precio_max_raw = request.args.get("precio_max", "").strip()
 
     ver_todos = request.args.get("todos", "").strip() == "1"
+    orden = request.args.get("orden", "")
+    if orden not in ORDENES_CATALOGO:
+        orden = "recientes"
+    errores_detalles = []
+    detalles_raw, detalles = _leer_detalles_inmueble(request.args, errores_detalles, "_min")
+    for error in errores_detalles:
+        flash(error, "error")
 
     id_colonia_filtro = int(colonia_raw) if colonia_raw.isdigit() else None
     precio_min = _parse_optional_nonnegative_decimal(precio_min_raw) if precio_min_raw else None
@@ -578,7 +623,8 @@ def inicio():
     publicaciones = []
     favoritos_ids: set[int] = set()
     preferencias: list[dict] = []
-    hay_filtros = bool(id_colonia_filtro or precio_min is not None or precio_max is not None)
+    tipos_interes = []
+    amenidades = []
     es_cliente = session.get("id_tipo_usuario") == ROL_CLIENTE and "id_usuario" in session
 
     conn = None
@@ -588,6 +634,12 @@ def inicio():
         cursor = conn.cursor(dictionary=True)
 
         colonias = _load_colonias(cursor)
+        tipos_interes = _load_interest_catalog(cursor)
+        amenidades_solicitadas = set(request.args.getlist("amenidad"))
+        amenidades = [
+            tipo["id_tipo_interes"] for tipo in tipos_interes
+            if str(tipo["id_tipo_interes"]) in amenidades_solicitadas
+        ]
         if es_cliente:
             preferencias = _load_user_preferences(cursor, session["id_usuario"])
 
@@ -599,6 +651,10 @@ def inicio():
                 p.fecha_publicacion,
                 i.id_inmueble,
                 i.precio,
+                i.recamaras,
+                i.banos,
+                i.estacionamientos,
+                i.superficie_construida,
                 i.coordenadas,
                 ti.tipo AS tipo_inmueble,
                 col.id_colonia,
@@ -628,24 +684,28 @@ def inicio():
         if precio_max is not None:
             query += " AND i.precio <= %s"
             params.append(precio_max)
+        for campo, valor in detalles.items():
+            if valor is not None:
+                query += f" AND i.{campo} >= %s"
+                params.append(valor)
 
-        # «Según tus preferencias»: el departamento debe tener marcada como «Sí»
-        # TODAS las características elegidas por el cliente.
-        if preferencias and not ver_todos:
-            for pref in preferencias:
-                query += """
-                    AND EXISTS (
-                        SELECT 1
-                        FROM intereses_inmueble ii
-                        INNER JOIN existencias_interes ei
-                            ON ii.id_existencia_interes = ei.id_existencia_interes
-                        WHERE ii.id_inmueble = i.id_inmueble
-                          AND ii.id_tipo_interes = %s
-                          AND ei.estado = 'Sí'
-                    )"""
-                params.append(pref["id_tipo_interes"])
+        ids_amenidades = set(amenidades)
+        if not ver_todos:
+            ids_amenidades.update(pref["id_tipo_interes"] for pref in preferencias)
+        for tipo_id in sorted(ids_amenidades):
+            query += """
+                AND EXISTS (
+                    SELECT 1
+                    FROM intereses_inmueble ii
+                    INNER JOIN existencias_interes ei
+                        ON ii.id_existencia_interes = ei.id_existencia_interes
+                    WHERE ii.id_inmueble = i.id_inmueble
+                      AND ii.id_tipo_interes = %s
+                      AND ei.estado = 'Sí'
+                )"""
+            params.append(tipo_id)
 
-        query += " ORDER BY p.id_publicacion DESC"
+        query += f" ORDER BY {ORDENES_CATALOGO[orden][1]}"
 
         cursor.execute(query, tuple(params))
         publicaciones = _enrich_publications(cursor, cursor.fetchall())
@@ -666,17 +726,35 @@ def inicio():
         if conn is not None:
             conn.close()
 
+    detalles_activos = any(valor is not None for valor in detalles.values())
+    filtros = {
+        "id_colonia": str(id_colonia_filtro) if id_colonia_filtro else "",
+        "precio_min": precio_min_raw if precio_min is not None else "",
+        "precio_max": precio_max_raw if precio_max is not None else "",
+        "orden": orden,
+        "amenidad": amenidades,
+        **{
+            f"{campo}_min": detalles_raw[campo] if valor is not None else ""
+            for campo, valor in detalles.items()
+        },
+    }
+    parametros_busqueda = {clave: valor for clave, valor in filtros.items() if valor}
+    if orden == "recientes":
+        parametros_busqueda.pop("orden")
+
     return render_template(
         "inicio.html",
         publicaciones=publicaciones,
         colonias=colonias,
         favoritos_ids=favoritos_ids,
-        filtros={
-            "id_colonia": str(id_colonia_filtro) if id_colonia_filtro else "",
-            "precio_min": precio_min_raw if precio_min is not None else "",
-            "precio_max": precio_max_raw if precio_max is not None else "",
-        },
-        hay_filtros=hay_filtros,
+        filtros=filtros,
+        parametros_busqueda=parametros_busqueda,
+        detalles_raw=detalles_raw,
+        campos_detalle=DETALLES_INMUEBLE,
+        tipos_interes=tipos_interes,
+        ordenes=ORDENES_CATALOGO,
+        hay_filtros=bool(parametros_busqueda),
+        filtros_abiertos=bool(detalles_activos or errores_detalles or amenidades or orden != "recientes"),
         preferencias=preferencias,
         modo_preferencias=bool(preferencias) and not ver_todos,
         ver_todos=ver_todos,
@@ -879,6 +957,7 @@ def publicar():
         "tipos_inmueble": [],
         "tipos_interes": [],
         "existencias_interes": [],
+        "detalles_inmueble": DETALLES_INMUEBLE,
     }
     form_data = {
         "titulo": "",
@@ -915,9 +994,15 @@ def publicar():
             conn.start_transaction()
 
             cursor.execute(
-                """INSERT INTO inmuebles (precio, coordenadas, id_colonia, id_tipo_inmueble)
-                   VALUES (%s, %s, %s, %s)""",
-                (payload["precio"], payload["coordenadas"], payload["id_colonia"], payload["id_tipo_inmueble"]),
+                """INSERT INTO inmuebles (
+                       precio, coordenadas, id_colonia, id_tipo_inmueble, recamaras,
+                       banos, estacionamientos, superficie_construida
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (
+                    payload["precio"], payload["coordenadas"], payload["id_colonia"], payload["id_tipo_inmueble"],
+                    payload["detalles"]["recamaras"], payload["detalles"]["banos"],
+                    payload["detalles"]["estacionamientos"], payload["detalles"]["superficie_construida"],
+                ),
             )
             id_inmueble = cursor.lastrowid
 
@@ -1052,6 +1137,7 @@ def editar_publicacion(id_publicacion: int):
         "tipos_inmueble": [],
         "tipos_interes": [],
         "existencias_interes": [],
+        "detalles_inmueble": DETALLES_INMUEBLE,
     }
     form_data = {}
     foto_actual_url = url_for("static", filename=DEFAULT_IMAGE_REL)
@@ -1112,6 +1198,10 @@ def editar_publicacion(id_publicacion: int):
                 "longitud": lon_val,
                 "descripcion": pub["descripcion"] or "",
                 "intereses": intereses_actuales,
+                "detalles": {
+                    campo: pub[campo] if pub[campo] is not None else ""
+                    for campo in DETALLES_INMUEBLE
+                },
             }
             return render_template(
                 "editar_publicacion.html",
@@ -1151,15 +1241,24 @@ def editar_publicacion(id_publicacion: int):
                 conn.commit()
             conn.start_transaction()
 
+            detalles = {
+                campo: payload["detalles"][campo] if campo in request.form else pub[campo]
+                for campo in DETALLES_INMUEBLE
+            }
             cursor.execute(
                 """UPDATE inmuebles
-                   SET precio = %s, coordenadas = %s, id_colonia = %s, id_tipo_inmueble = %s
+                   SET precio = %s, coordenadas = %s, id_colonia = %s, id_tipo_inmueble = %s,
+                       recamaras = %s, banos = %s, estacionamientos = %s, superficie_construida = %s
                    WHERE id_inmueble = %s""",
                 (
                     payload["precio"],
                     payload["coordenadas"],
                     payload["id_colonia"],
                     payload["id_tipo_inmueble"],
+                    detalles["recamaras"],
+                    detalles["banos"],
+                    detalles["estacionamientos"],
+                    detalles["superficie_construida"],
                     pub["id_inmueble"],
                 ),
             )
