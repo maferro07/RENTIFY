@@ -106,44 +106,17 @@
                     </div>
                 </div>
 
-                <div class="row g-3 mb-4">
-                    <div class="col-12 col-md-6">
-                        <label for="latitud" class="form-label">Latitud</label>
-                        <input
-                            type="number"
-                            class="form-control"
-                            id="latitud"
-                            name="latitud"
-                            step="any"
-                            min="-90"
-                            max="90"
-                            value="{{ form_data.latitud }}"
-                            required>
-                    </div>
-                    <div class="col-12 col-md-6">
-                        <label for="longitud" class="form-label">Longitud</label>
-                        <input
-                            type="number"
-                            class="form-control"
-                            id="longitud"
-                            name="longitud"
-                            step="any"
-                            min="-180"
-                            max="180"
-                            value="{{ form_data.longitud }}"
-                            required>
-                    </div>
-                </div>
-
                 <div class="mb-4">
                     <label for="descripcion" class="form-label">Descripción del departamento</label>
                     <textarea
                         class="form-control"
                         id="descripcion"
+                        aria-describedby="descripcionUbicacion"
                         name="descripcion"
                         rows="4"
                         maxlength="2000"
                         required>{{ form_data.descripcion }}</textarea>
+                    <div class="form-text" id="descripcionUbicacion">Describe el departamento sin incluir calle ni número. La ubicación se muestra por colonia y código postal.</div>
                 </div>
 
                 {% if catalogs.tipos_interes %}
@@ -294,8 +267,6 @@
             const tipo = document.getElementById("id_tipo_inmueble").value;
             const colonia = document.getElementById("id_colonia").value;
             const precio = Number(document.getElementById("precio").value);
-            const lat = Number(document.getElementById("latitud").value);
-            const lon = Number(document.getElementById("longitud").value);
             const descripcion = document.getElementById("descripcion").value.trim();
             const foto = inputFoto.files[0];
 
@@ -308,12 +279,6 @@
             if (!Number.isFinite(precio) || precio <= 0) {
                 mensaje.style.color = "#dc3545";
                 mensaje.textContent = "Ingresa un precio mensual válido mayor a 0.";
-                return false;
-            }
-
-            if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
-                mensaje.style.color = "#dc3545";
-                mensaje.textContent = "Verifica el rango de latitud (-90 a 90) y longitud (-180 a 180).";
                 return false;
             }
 

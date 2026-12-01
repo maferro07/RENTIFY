@@ -1,5 +1,4 @@
 import hmac
-import math
 import os
 import re
 import secrets
@@ -256,28 +255,14 @@ def _parse_optional_nonnegative_decimal(raw: str) -> Decimal | None:
     return value.quantize(Decimal("0.01"))
 
 
-def _parse_coordinate(raw: str, min_val: float, max_val: float) -> str | None:
-    """Valida formato numérico y rango geográfico de latitud o longitud."""
-    text = raw.strip()
-    if not text or not re.fullmatch(r"-?\d+(?:\.\d+)?", text):
-        return None
-    try:
-        num = float(text)
-    except ValueError:
-        return None
-    if not math.isfinite(num) or num < min_val or num > max_val:
-        return None
-    return text
-
-
-def _split_coordinates(coordenadas: str | None) -> tuple[str, str]:
-    """Separa 'lat, lon' almacenado en BD en dos cadenas para precargar edición."""
-    if not coordenadas:
-        return "", ""
-    parts = [p.strip() for p in coordenadas.split(",", 1)]
-    if len(parts) == 2:
-        return parts[0], parts[1]
-    return "", ""
+def _texto_sin_ubicacion_exacta(texto: str | None) -> str:
+    return re.sub(
+        r"^[ \t]*(?:direcci[oó]n(?: exacta)?|domicilio|calle(?: y n[uú]mero)?|n[uú]mero exterior|"
+        r"coordenadas|latitud|longitud)[ \t]*:[^\r\n]*(?:\r?\n|$)",
+        "",
+        texto or "",
+        flags=re.IGNORECASE | re.MULTILINE,
+    ).strip()
 
 
 def _load_interest_catalog(cursor) -> list[dict]:
@@ -407,6 +392,8 @@ def _enrich_publications(cursor, publicaciones: list[dict]) -> list[dict]:
         features_by_inmueble.setdefault(row["id_inmueble"], []).append(row)
 
     for pub in publicaciones:
+        pub["titulo"] = _texto_sin_ubicacion_exacta(pub["titulo"])
+        pub["descripcion"] = _texto_sin_ubicacion_exacta(pub["descripcion"])
         pub["imagen_url"] = _resolve_foto_url(pub.get("foto_url"))
         pub["caracteristicas"] = features_by_inmueble.get(pub["id_inmueble"], [])
         pub["caracteristicas_si"] = [
@@ -417,13 +404,11 @@ def _enrich_publications(cursor, publicaciones: list[dict]) -> list[dict]:
 
 def _validate_listing_form(catalogs: dict, require_photo: bool) -> tuple[dict, dict, list[str]]:
     """Valida datos de publicación/edición contra catálogos y límites de esquema."""
-    titulo = request.form.get("titulo", "").strip()
+    titulo = _texto_sin_ubicacion_exacta(request.form.get("titulo"))
     id_tipo_raw = request.form.get("id_tipo_inmueble", "").strip()
     id_colonia_raw = request.form.get("id_colonia", "").strip()
     precio_raw = request.form.get("precio", "").strip()
-    latitud_raw = request.form.get("latitud", "").strip()
-    longitud_raw = request.form.get("longitud", "").strip()
-    descripcion = request.form.get("descripcion", "").strip()
+    descripcion = _texto_sin_ubicacion_exacta(request.form.get("descripcion"))
 
     selected_intereses: dict[int, int] = {}
     raw_intereses_form: dict[int, str] = {}
@@ -446,8 +431,6 @@ def _validate_listing_form(catalogs: dict, require_photo: bool) -> tuple[dict, d
         "id_tipo_inmueble": id_tipo_raw,
         "id_colonia": id_colonia_raw,
         "precio": precio_raw,
-        "latitud": latitud_raw,
-        "longitud": longitud_raw,
         "descripcion": descripcion,
         "intereses": raw_intereses_form,
         "detalles": detalles_raw,
@@ -469,16 +452,6 @@ def _validate_listing_form(catalogs: dict, require_photo: bool) -> tuple[dict, d
     precio = _parse_positive_decimal(precio_raw)
     if precio is None:
         errores.append("Ingresa un precio mensual positivo en MXN con máximo 2 decimales.")
-
-    lat_str = _parse_coordinate(latitud_raw, -90.0, 90.0)
-    lon_str = _parse_coordinate(longitud_raw, -180.0, 180.0)
-    coordenadas = None
-    if lat_str is None or lon_str is None:
-        errores.append("Ingresa latitud (-90 a 90) y longitud (-180 a 180) en formato decimal válido.")
-    else:
-        coordenadas = f"{lat_str}, {lon_str}"
-        if len(coordenadas) > 80:
-            errores.append("Las coordenadas exceden la longitud permitida.")
 
     foto = request.files.get("foto")
     has_new_photo = bool(foto and foto.filename and foto.filename.strip())
@@ -515,7 +488,6 @@ def _validate_listing_form(catalogs: dict, require_photo: bool) -> tuple[dict, d
         "id_tipo_inmueble": int(id_tipo_raw) if id_tipo_raw.isdigit() else None,
         "id_colonia": int(id_colonia_raw) if id_colonia_raw.isdigit() else None,
         "precio": precio,
-        "coordenadas": coordenadas,
         "selected_intereses": selected_intereses,
         "detalles": detalles,
         "has_new_photo": has_new_photo,
@@ -565,7 +537,6 @@ def _fetch_owned_publication(cursor, id_publicacion: int, id_usuario: int) -> tu
                i.banos,
                i.estacionamientos,
                i.superficie_construida,
-               i.coordenadas,
                i.id_colonia,
                i.id_tipo_inmueble,
                (
@@ -592,7 +563,8 @@ def _fetch_owned_publication(cursor, id_publicacion: int, id_usuario: int) -> tu
 #  INICIO (CATÁLOGO ACTIVO Y FILTROS)
 # ─────────────────────────────────────────────
 @app.route("/")
-def inicio():
+@app.route("/api/publicaciones", endpoint="api_publicaciones", defaults={"formato": "json"})
+def inicio(formato="html"):
     colonia_raw = request.args.get("id_colonia", "").strip()
     codigo_postal_raw = request.args.get("codigo_postal", "").strip()
     precio_min_raw = request.args.get("precio_min", "").strip()
@@ -659,7 +631,6 @@ def inicio():
                 i.banos,
                 i.estacionamientos,
                 i.superficie_construida,
-                i.coordenadas,
                 ti.tipo AS tipo_inmueble,
                 col.id_colonia,
                 col.nombre AS colonia,
@@ -714,7 +685,7 @@ def inicio():
         cursor.execute(query, tuple(params))
         publicaciones = _enrich_publications(cursor, cursor.fetchall())
 
-        if es_cliente:
+        if es_cliente and formato == "html":
             cursor.execute(
                 """SELECT f.id_publicacion FROM favoritos f
                    INNER JOIN publicaciones p ON p.id_publicacion = f.id_publicacion
@@ -725,12 +696,28 @@ def inicio():
 
     except mysql.connector.Error:
         app.logger.exception("Error al consultar publicaciones en inicio")
+        if formato == "json":
+            return jsonify(error="No fue posible cargar las publicaciones."), 503
         flash("No fue posible cargar los departamentos en este momento.", "error")
     finally:
         if cursor is not None:
             cursor.close()
         if conn is not None:
             conn.close()
+
+    if formato == "json":
+        return jsonify(publicaciones=[
+            {
+                "id_publicacion": pub["id_publicacion"],
+                "titulo": f"Departamento en {pub['colonia']}",
+                "precio": float(pub["precio"]) if pub["precio"] is not None else None,
+                "id_colonia": pub["id_colonia"],
+                "colonia": pub["colonia"],
+                "codigo_postal": pub["codigo_postal"],
+                "imagen_url": pub["imagen_url"],
+            }
+            for pub in publicaciones
+        ])
 
     detalles_activos = any(valor is not None for valor in detalles.values())
     filtros = {
@@ -968,8 +955,6 @@ def publicar():
         "id_tipo_inmueble": "",
         "id_colonia": "",
         "precio": "",
-        "latitud": "",
-        "longitud": "",
         "descripcion": "",
         "intereses": {},
     }
@@ -999,11 +984,11 @@ def publicar():
 
             cursor.execute(
                 """INSERT INTO inmuebles (
-                       precio, coordenadas, id_colonia, id_tipo_inmueble, recamaras,
+                       precio, id_colonia, id_tipo_inmueble, recamaras,
                        banos, estacionamientos, superficie_construida
-                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s)""",
                 (
-                    payload["precio"], payload["coordenadas"], payload["id_colonia"], payload["id_tipo_inmueble"],
+                    payload["precio"], payload["id_colonia"], payload["id_tipo_inmueble"],
                     payload["detalles"]["recamaras"], payload["detalles"]["banos"],
                     payload["detalles"]["estacionamientos"], payload["detalles"]["superficie_construida"],
                 ),
@@ -1093,7 +1078,6 @@ def mis_publicaciones():
                    ) AS motivo_baja,
                    i.id_inmueble,
                    i.precio,
-                   i.coordenadas,
                    ti.tipo AS tipo_inmueble,
                    col.id_colonia,
                    col.nombre AS colonia,
@@ -1182,7 +1166,6 @@ def editar_publicacion(id_publicacion: int):
         foto_actual_url = _resolve_foto_url(pub.get("foto_url"))
 
         if request.method == "GET":
-            lat_val, lon_val = _split_coordinates(pub.get("coordenadas"))
             cursor.execute(
                 """SELECT id_tipo_interes, id_existencia_interes
                    FROM intereses_inmueble
@@ -1194,13 +1177,11 @@ def editar_publicacion(id_publicacion: int):
                 for row in cursor.fetchall()
             }
             form_data = {
-                "titulo": pub["titulo"] or "",
+                "titulo": _texto_sin_ubicacion_exacta(pub["titulo"]),
                 "id_tipo_inmueble": str(pub["id_tipo_inmueble"] or ""),
                 "id_colonia": str(pub["id_colonia"] or ""),
                 "precio": f"{pub['precio']:.2f}" if pub["precio"] is not None else "",
-                "latitud": lat_val,
-                "longitud": lon_val,
-                "descripcion": pub["descripcion"] or "",
+                "descripcion": _texto_sin_ubicacion_exacta(pub["descripcion"]),
                 "intereses": intereses_actuales,
                 "detalles": {
                     campo: pub[campo] if pub[campo] is not None else ""
@@ -1251,12 +1232,11 @@ def editar_publicacion(id_publicacion: int):
             }
             cursor.execute(
                 """UPDATE inmuebles
-                   SET precio = %s, coordenadas = %s, id_colonia = %s, id_tipo_inmueble = %s,
+                   SET precio = %s, id_colonia = %s, id_tipo_inmueble = %s,
                        recamaras = %s, banos = %s, estacionamientos = %s, superficie_construida = %s
                    WHERE id_inmueble = %s""",
                 (
                     payload["precio"],
-                    payload["coordenadas"],
                     payload["id_colonia"],
                     payload["id_tipo_inmueble"],
                     detalles["recamaras"],
@@ -1374,9 +1354,9 @@ def editar_publicacion(id_publicacion: int):
 
 def _faltantes_para_reactivar(pub: dict) -> list[str]:
     faltantes = []
-    if not (pub["titulo"] or "").strip():
+    if not _texto_sin_ubicacion_exacta(pub["titulo"]):
         faltantes.append("título")
-    if not (pub["descripcion"] or "").strip():
+    if not _texto_sin_ubicacion_exacta(pub["descripcion"]):
         faltantes.append("descripción")
     if not pub["id_colonia"] or not pub["id_codigo_postal"]:
         faltantes.append("colonia con código postal")
@@ -1384,9 +1364,6 @@ def _faltantes_para_reactivar(pub: dict) -> list[str]:
         faltantes.append("tipo de inmueble")
     if _parse_positive_decimal(str(pub["precio"])) is None:
         faltantes.append("precio mensual válido")
-    latitud, longitud = _split_coordinates(pub["coordenadas"])
-    if _parse_coordinate(latitud, -90, 90) is None or _parse_coordinate(longitud, -180, 180) is None:
-        faltantes.append("coordenadas válidas")
     return faltantes
 
 
@@ -1426,7 +1403,7 @@ def cambiar_estatus_publicacion(id_publicacion: int):
         conn.start_transaction()
         cursor = conn.cursor(dictionary=True)
         cursor.execute(
-            """SELECT p.activa, p.titulo, p.descripcion, i.precio, i.coordenadas,
+            """SELECT p.activa, p.titulo, p.descripcion, i.precio,
                       col.id_colonia, cp.id_codigo_postal, ti.id_tipo_inmueble
                FROM publicaciones p
                INNER JOIN publicaciones_usuario pu ON pu.id_publicacion = p.id_publicacion
@@ -1507,7 +1484,6 @@ def mis_favoritos():
                    p.fecha_publicacion,
                    i.id_inmueble,
                    i.precio,
-                   i.coordenadas,
                    ti.tipo AS tipo_inmueble,
                    col.id_colonia,
                    col.nombre AS colonia,
