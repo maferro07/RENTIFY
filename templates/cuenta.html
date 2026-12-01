@@ -25,156 +25,154 @@
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
+                    {% if category == 'perfil_guardado' %}
+                    <p class="alert alert-success account-stack mx-auto mb-4" role="status" data-perfil-guardado>{{ message }}</p>
+                    {% else %}
                     <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show mb-4" role="alert">
                         {{ message }}
                         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                     </div>
+                    {% endif %}
                 {% endfor %}
             {% endif %}
         {% endwith %}
 
         {% if usuario %}
-        <div class="row g-4 align-items-start">
+        <div class="account-stack mx-auto d-grid gap-4">
+            <section class="publish-card border" aria-labelledby="perfil-titulo">
+                <header class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+                    <div class="text-break">
+                        <h3 class="h4 fw-bold mb-1" id="perfil-titulo">
+                            {{ 'Editar perfil' if editar else (usuario.nombres or '') ~ ' ' ~ (usuario.apellidos or '') }}
+                        </h3>
+                        {% if not editar %}
+                        <p class="text-muted mb-0">{{ usuario.correo or 'Sin correo registrado' }}</p>
+                        {% endif %}
+                    </div>
+                    <span class="badge rounded-pill px-3 py-2 account-role">{{ usuario.tipo or 'Usuario' }}</span>
+                </header>
 
-            <!-- INFORMACIÓN DEL USUARIO -->
-            <div class="col-12 col-lg-6">
-                <div class="publish-card border" style="max-width: 100%;">
-                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
-                        <div>
-                            <h4 class="fw-bold mb-1">{{ usuario.nombres }} {{ usuario.apellidos }}</h4>
-                            <p class="text-muted mb-0">{{ usuario.correo or 'Sin correo registrado' }}</p>
-                        </div>
-                        <span class="badge rounded-pill px-3 py-2" style="background-color: #ff385c; font-size: 13px;">
-                            {{ usuario.tipo or 'Usuario' }}
-                        </span>
+                {% if editar %}
+                {% macro campo(nombre, etiqueta, original, tipo='text', autocompletar='', limite=none, obligatorio=true, ayuda='') %}
+                {% set error = errores_perfil.get(nombre, '') %}
+                <div class="mb-3">
+                    <label for="{{ nombre }}" class="form-label">{{ etiqueta }}</label>
+                    <input type="{{ tipo }}" id="{{ nombre }}" name="{{ nombre }}"
+                        class="form-control{% if error %} is-invalid{% endif %}"
+                        value="{{ datos_perfil.get(nombre, original) }}" data-original="{{ original }}"
+                        autocomplete="{{ autocompletar }}" aria-describedby="{{ nombre }}-error{% if ayuda %} {{ nombre }}-ayuda{% endif %}"
+                        {% if error %}aria-invalid="true"{% endif %}
+                        {% if limite %}maxlength="{{ limite }}"{% endif %}
+                        {% if obligatorio %}required{% endif %}
+                        {% if tipo == 'date' %}max="{{ hoy }}"{% endif %}
+                        {% if tipo == 'tel' %}inputmode="numeric" pattern="[0-9]{10,15}"{% endif %}>
+                    {% if ayuda %}<div class="form-text" id="{{ nombre }}-ayuda">{{ ayuda }}</div>{% endif %}
+                    <p class="invalid-feedback mb-0" id="{{ nombre }}-error" aria-live="polite">{{ error }}</p>
+                </div>
+                {% endmacro %}
+                <form method="POST" action="{{ url_for('cuenta_perfil') }}" id="perfil-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {% if errores_perfil.get('general') %}
+                    <p class="alert alert-danger" role="alert">{{ errores_perfil.general }}</p>
+                    {% endif %}
+                    {{ campo('nombres', 'Nombre(s)', usuario.nombres or '', autocompletar='given-name', limite=45) }}
+                    {{ campo('apellidos', 'Apellidos', usuario.apellidos or '', autocompletar='family-name', limite=45) }}
+                    {{ campo('fecha_nacimiento', 'Fecha de nacimiento', usuario.fecha_nacimiento.isoformat() if usuario.fecha_nacimiento else '',
+                        tipo='date', autocompletar='bday', ayuda='La edad se calcula con esta fecha') }}
+                    {{ campo('correo', 'Correo electrónico', usuario.correo or '', tipo='email', autocompletar='email', limite=60) }}
+                    {{ campo('telefono', 'Teléfono (opcional)', usuario.telefono or '', tipo='tel', autocompletar='tel',
+                        limite=15, obligatorio=false, ayuda='Ingresa de 10 a 15 dígitos, o déjalo vacío para quitarlo.') }}
+                    <div class="account-actions mt-4">
+                        <button type="submit" class="btn account-primary">Guardar cambios</button>
+                        <a href="{{ url_for('cuenta') }}" class="btn btn-outline-secondary" id="perfil-cancelar">Cancelar</a>
+                    </div>
+                </form>
+
+                <dialog class="account-dialog" id="perfil-descartar" aria-modal="true" aria-labelledby="perfil-descartar-titulo">
+                    <h2 class="h5 fw-bold mb-4" id="perfil-descartar-titulo">Tienes cambios sin guardar. ¿Descartarlos?</h2>
+                    <div class="account-actions">
+                        <button type="button" class="btn btn-outline-secondary" id="perfil-seguir" autofocus>Seguir editando</button>
+                        <button type="button" class="btn account-primary" id="perfil-confirmar-descarte">Descartar</button>
+                    </div>
+                </dialog>
+                {% else %}
+                {% set filas = [
+                    ('Nombre(s)', usuario.nombres or 'No registrado'),
+                    ('Apellidos', usuario.apellidos or 'No registrados'),
+                    ('Edad', usuario.edad ~ ' años' if usuario.edad is not none else 'No especificada'),
+                    ('Fecha de nacimiento', usuario.fecha_nacimiento.strftime('%d/%m/%Y') if usuario.fecha_nacimiento else 'No especificada'),
+                    ('Correo electrónico', usuario.correo or 'No registrado'),
+                    ('Teléfono', usuario.telefono or 'No registrado'),
+                ] %}
+                <dl class="account-details mb-4">
+                    {% for etiqueta, valor in filas %}
+                    <div>
+                        <dt class="text-muted">{{ etiqueta }}</dt>
+                        <dd>{{ valor }}</dd>
+                    </div>
+                    {% endfor %}
+                </dl>
+                <div class="account-actions">
+                    <a href="{{ url_for('cuenta', editar=1) }}" class="btn account-primary">Editar perfil</a>
+                </div>
+                {% endif %}
+            </section>
+
+            <section class="publish-card border" aria-labelledby="password-titulo">
+                <form method="POST" action="{{ url_for('cuenta_actualizar') }}" id="formCambiarPassword">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="accion" value="password">
+
+                    <h3 class="h5 fw-bold mb-3" id="password-titulo">Cambiar contraseña</h3>
+
+                    <div class="mb-3">
+                        <label for="password_actual" class="form-label">Contraseña actual</label>
+                        <input
+                            type="password"
+                            id="password_actual"
+                            name="password_actual"
+                            class="form-control"
+                            placeholder="Ingresa tu contraseña actual"
+                            maxlength="30"
+                            required>
                     </div>
 
-                    <div class="property-quick-info mb-4">
-                        <span><strong>Cuenta:</strong> {{ usuario.tipo or 'No especificado' }}</span>
-                        <span><strong>Edad:</strong> {{ usuario.edad ~ ' años' if usuario.edad is not none else 'No especificada' }}</span>
+                    <div class="mb-3">
+                        <label for="nueva_password" class="form-label">Nueva contraseña</label>
+                        <input
+                            type="password"
+                            id="nueva_password"
+                            name="nueva_password"
+                            class="form-control"
+                            placeholder="Mínimo 6 caracteres"
+                            minlength="6"
+                            maxlength="30"
+                            required>
                     </div>
 
-                    <ul class="list-group list-group-flush">
-                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span class="text-muted fw-semibold">Nombre(s)</span>
-                            <span>{{ usuario.nombres }}</span>
-                        </li>
-                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span class="text-muted fw-semibold">Apellidos</span>
-                            <span>{{ usuario.apellidos }}</span>
-                        </li>
-                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span class="text-muted fw-semibold">Edad</span>
-                            <span>{{ usuario.edad ~ ' años' if usuario.edad is not none else 'No especificada' }}</span>
-                        </li>
-                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span class="text-muted fw-semibold">Fecha de nacimiento</span>
-                            <span>{{ usuario.fecha_nacimiento.strftime('%d/%m/%Y') if usuario.fecha_nacimiento else 'No especificada' }}</span>
-                        </li>
-                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span class="text-muted fw-semibold">Correo electrónico</span>
-                            <span>{{ usuario.correo or 'No registrado' }}</span>
-                        </li>
-                        <li class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span class="text-muted fw-semibold">Teléfono</span>
-                            <span>{{ usuario.telefono or 'No registrado' }}</span>
-                        </li>
-                        <li class="list-group-item px-0 pt-3 pb-0 d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom-0">
-                            <span class="text-muted fw-semibold">Tipo de cuenta</span>
-                            <span>{{ usuario.tipo or 'No especificado' }}</span>
-                        </li>
-                    </ul>
-                </div>
-            </div>
+                    <div class="mb-3">
+                        <label for="confirmar_password" class="form-label">Confirmar nueva contraseña</label>
+                        <input
+                            type="password"
+                            id="confirmar_password"
+                            name="confirmar_password"
+                            class="form-control"
+                            placeholder="Repite la nueva contraseña"
+                            maxlength="30"
+                            required>
+                        <div id="pwd-match-msg" class="form-text"></div>
+                    </div>
 
-            <!-- ACTUALIZAR TELÉFONO Y CONTRASEÑA -->
-            <div class="col-12 col-lg-6">
-                <div class="publish-card border" style="max-width: 100%;">
-                    <h4 class="fw-bold mb-1">Actualizar información</h4>
-                    <p class="text-muted mb-4">Edita tu número de teléfono o cambia tu contraseña de acceso.</p>
-
-                    <!-- Formulario: Teléfono -->
-                    <form method="POST" action="{{ url_for('cuenta_actualizar') }}" class="mb-4">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="accion" value="telefono">
-
-                        <div class="mb-3">
-                            <label for="telefono" class="form-label">Teléfono</label>
-                            <input
-                                type="tel"
-                                id="telefono"
-                                name="telefono"
-                                class="form-control"
-                                value="{{ usuario.telefono or '' }}"
-                                placeholder="10 dígitos (opcional)"
-                                maxlength="15"
-                                pattern="[0-9]{10,15}">
-                            <div class="form-text text-muted">Ingresa de 10 a 15 dígitos, o déjalo vacío para quitarlo.</div>
-                        </div>
-
-                        <button type="submit" class="publish-button">
-                            Guardar teléfono
-                        </button>
-                    </form>
-
-                    <hr class="my-4">
-
-                    <!-- Formulario: Contraseña -->
-                    <form method="POST" action="{{ url_for('cuenta_actualizar') }}" id="formCambiarPassword">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="accion" value="password">
-
-                        <h5 class="fw-bold mb-3">Cambiar contraseña</h5>
-
-                        <div class="mb-3">
-                            <label for="password_actual" class="form-label">Contraseña actual</label>
-                            <input
-                                type="password"
-                                id="password_actual"
-                                name="password_actual"
-                                class="form-control"
-                                placeholder="Ingresa tu contraseña actual"
-                                maxlength="30"
-                                required>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="nueva_password" class="form-label">Nueva contraseña</label>
-                            <input
-                                type="password"
-                                id="nueva_password"
-                                name="nueva_password"
-                                class="form-control"
-                                placeholder="Mínimo 6 caracteres"
-                                minlength="6"
-                                maxlength="30"
-                                required>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="confirmar_password" class="form-label">Confirmar nueva contraseña</label>
-                            <input
-                                type="password"
-                                id="confirmar_password"
-                                name="confirmar_password"
-                                class="form-control"
-                                placeholder="Repite la nueva contraseña"
-                                maxlength="30"
-                                required>
-                            <div id="pwd-match-msg" class="form-text"></div>
-                        </div>
-
-                        <button type="submit" class="btn btn-dark w-100 py-3 fw-bold rounded-3" id="btn-cambiar-pwd">
-                            Actualizar contraseña
-                        </button>
-                    </form>
-                </div>
-            </div>
+                    <button type="submit" class="btn btn-dark w-100 py-3 fw-bold rounded-3" id="btn-cambiar-pwd">
+                        Actualizar contraseña
+                    </button>
+                </form>
+            </section>
 
             {% if session.get('id_tipo_usuario') == 1 %}
             <!-- MIS PREFERENCIAS (SOLO CLIENTE) -->
             <div class="col-12" id="mis-preferencias">
-                <div class="publish-card border" style="max-width: 100%;">
+                <div class="publish-card border">
                     <h4 class="fw-bold mb-1">Mis preferencias</h4>
                     <p class="text-muted mb-4">
                         Elige las características que buscas. En el inicio verás, en «Según tus preferencias»,
@@ -233,6 +231,7 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='js/cuenta-perfil.js') }}" defer></script>
     <script>
         const btnDesmarcar = document.getElementById('btn-desmarcar-prefs');
         if (btnDesmarcar) {

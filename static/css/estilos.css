@@ -332,6 +332,68 @@ footer {
     background-color: #e31c5f;
 }
 
+/* MI CUENTA */
+
+.account-stack {
+    max-width: 700px;
+}
+
+.account-role {
+    background-color: #cf2049;
+    font-size: 13px;
+}
+
+.account-details > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.account-details dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.account-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.account-actions .btn {
+    padding: 0.65rem 1rem;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.account-primary {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: #cf2049;
+    --bs-btn-border-color: #cf2049;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #ae163a;
+    --bs-btn-hover-border-color: #ae163a;
+    --bs-btn-focus-shadow-rgb: 207, 32, 73;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #ae163a;
+    --bs-btn-active-border-color: #ae163a;
+}
+
+.account-dialog {
+    width: min(calc(100% - 2rem), 28rem);
+    max-height: calc(100% - 2rem);
+    padding: 1.5rem;
+    border: 1px solid #dee2e6;
+    border-radius: 18px;
+}
+
+.account-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+}
+
 @media (max-width: 576px) {
     .publish-card {
         padding: 25px 20px;
@@ -339,6 +401,10 @@ footer {
 
     .publish-heading h2 {
         font-size: 23px;
+    }
+
+    .account-actions .btn {
+        width: 100%;
     }
 }
 /* VISTA PREVIA DE FOTOGRAFÍA */
