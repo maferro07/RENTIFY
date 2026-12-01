@@ -50,8 +50,8 @@ DETALLES_INMUEBLE = {
 }
 ORDENES_CATALOGO = {
     "recientes": ("Más recientes", "p.id_publicacion DESC"),
-    "precio_asc": ("Menor precio", "i.precio IS NULL, i.precio ASC, p.id_publicacion DESC"),
-    "precio_desc": ("Mayor precio", "i.precio DESC, p.id_publicacion DESC"),
+    "precio_asc": ("Precio de menor a mayor", "i.precio IS NULL, i.precio ASC, p.id_publicacion DESC"),
+    "precio_desc": ("Precio de mayor a menor", "i.precio DESC, p.id_publicacion DESC"),
     "superficie_desc": ("Mayor superficie", "i.superficie_construida DESC, p.id_publicacion DESC"),
 }
 MOTIVOS_BAJA = {
@@ -594,10 +594,10 @@ def _fetch_owned_publication(cursor, id_publicacion: int, id_usuario: int) -> tu
 @app.route("/")
 def inicio():
     colonia_raw = request.args.get("id_colonia", "").strip()
+    codigo_postal_raw = request.args.get("codigo_postal", "").strip()
     precio_min_raw = request.args.get("precio_min", "").strip()
     precio_max_raw = request.args.get("precio_max", "").strip()
 
-    ver_todos = request.args.get("todos", "").strip() == "1"
     orden = request.args.get("orden", "")
     if orden not in ORDENES_CATALOGO:
         orden = "recientes"
@@ -606,10 +606,13 @@ def inicio():
     for error in errores_detalles:
         flash(error, "error")
 
-    id_colonia_filtro = int(colonia_raw) if colonia_raw.isdigit() else None
+    id_colonia_filtro = int(colonia_raw) if re.fullmatch(r"[0-9]{1,10}", colonia_raw) else None
+    codigo_postal = codigo_postal_raw if re.fullmatch(r"[0-9]{5}", codigo_postal_raw) else ""
     precio_min = _parse_optional_nonnegative_decimal(precio_min_raw) if precio_min_raw else None
     precio_max = _parse_optional_nonnegative_decimal(precio_max_raw) if precio_max_raw else None
 
+    if codigo_postal_raw and not codigo_postal:
+        flash("El código postal debe tener 5 dígitos.", "error")
     if precio_min_raw and precio_min is None:
         flash("El precio mínimo ingresado no es válido.", "error")
     if precio_max_raw and precio_max is None:
@@ -622,7 +625,6 @@ def inicio():
     colonias = []
     publicaciones = []
     favoritos_ids: set[int] = set()
-    preferencias: list[dict] = []
     tipos_interes = []
     amenidades = []
     es_cliente = session.get("id_tipo_usuario") == ROL_CLIENTE and "id_usuario" in session
@@ -634,15 +636,17 @@ def inicio():
         cursor = conn.cursor(dictionary=True)
 
         colonias = _load_colonias(cursor)
+        if codigo_postal and id_colonia_filtro and not any(
+            colonia["id_colonia"] == id_colonia_filtro and colonia["codigo_postal"] == codigo_postal
+            for colonia in colonias
+        ):
+            id_colonia_filtro = None
         tipos_interes = _load_interest_catalog(cursor)
         amenidades_solicitadas = set(request.args.getlist("amenidad"))
         amenidades = [
             tipo["id_tipo_interes"] for tipo in tipos_interes
             if str(tipo["id_tipo_interes"]) in amenidades_solicitadas
         ]
-        if es_cliente:
-            preferencias = _load_user_preferences(cursor, session["id_usuario"])
-
         query = """
             SELECT
                 p.id_publicacion,
@@ -678,6 +682,9 @@ def inicio():
         if id_colonia_filtro:
             query += " AND i.id_colonia = %s"
             params.append(id_colonia_filtro)
+        if codigo_postal:
+            query += " AND cp.numero = %s"
+            params.append(codigo_postal)
         if precio_min is not None:
             query += " AND i.precio >= %s"
             params.append(precio_min)
@@ -689,10 +696,7 @@ def inicio():
                 query += f" AND i.{campo} >= %s"
                 params.append(valor)
 
-        ids_amenidades = set(amenidades)
-        if not ver_todos:
-            ids_amenidades.update(pref["id_tipo_interes"] for pref in preferencias)
-        for tipo_id in sorted(ids_amenidades):
+        for tipo_id in amenidades:
             query += """
                 AND EXISTS (
                     SELECT 1
@@ -712,7 +716,9 @@ def inicio():
 
         if es_cliente:
             cursor.execute(
-                "SELECT id_publicacion FROM favoritos WHERE id_usuario = %s",
+                """SELECT f.id_publicacion FROM favoritos f
+                   INNER JOIN publicaciones p ON p.id_publicacion = f.id_publicacion
+                   WHERE f.id_usuario = %s AND p.activa = 1""",
                 (session["id_usuario"],),
             )
             favoritos_ids = {row["id_publicacion"] for row in cursor.fetchall()}
@@ -729,6 +735,7 @@ def inicio():
     detalles_activos = any(valor is not None for valor in detalles.values())
     filtros = {
         "id_colonia": str(id_colonia_filtro) if id_colonia_filtro else "",
+        "codigo_postal": codigo_postal,
         "precio_min": precio_min_raw if precio_min is not None else "",
         "precio_max": precio_max_raw if precio_max is not None else "",
         "orden": orden,
@@ -747,17 +754,14 @@ def inicio():
         publicaciones=publicaciones,
         colonias=colonias,
         favoritos_ids=favoritos_ids,
+        imagen_catalogo_placeholder=url_for("static", filename=DEFAULT_IMAGE_REL),
         filtros=filtros,
-        parametros_busqueda=parametros_busqueda,
         detalles_raw=detalles_raw,
         campos_detalle=DETALLES_INMUEBLE,
         tipos_interes=tipos_interes,
         ordenes=ORDENES_CATALOGO,
         hay_filtros=bool(parametros_busqueda),
-        filtros_abiertos=bool(detalles_activos or errores_detalles or amenidades or orden != "recientes"),
-        preferencias=preferencias,
-        modo_preferencias=bool(preferencias) and not ver_todos,
-        ver_todos=ver_todos,
+        filtros_abiertos=bool(detalles_activos or errores_detalles or amenidades),
     )
 
 

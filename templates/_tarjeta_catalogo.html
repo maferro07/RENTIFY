@@ -1,0 +1,85 @@
+{% set titulo = 'Departamento en ' ~ pub.colonia %}
+{% set id_detalle = 'caracteristicas' ~ pub.id_publicacion %}
+{% set favorito = pub.id_publicacion in favoritos_ids %}
+<article class="catalog-card">
+    <div class="catalog-card-main">
+        <div class="catalog-card-photo">
+            <div class="catalog-photo-placeholder" aria-hidden="true">
+                {{ icono('casa') }}
+                <span>Foto del departamento</span>
+            </div>
+            {% if pub.imagen_url and pub.imagen_url != imagen_catalogo_placeholder %}
+                <img data-foto-catalogo src="{{ pub.imagen_url }}" alt="Foto de {{ titulo }}" loading="lazy">
+            {% endif %}
+        </div>
+
+        <div class="catalog-card-body">
+            <p class="catalog-price">
+                {% if pub.precio is not none %}
+                    <strong>{{ '$' ~ '{:,.2f}'.format(pub.precio) }}</strong> <span>MXN / mes</span>
+                {% else %}
+                    <strong>Precio sin registrar</strong>
+                {% endif %}
+            </p>
+            <h2 class="catalog-card-title">
+                <button type="button" class="catalog-detail-trigger" data-bs-toggle="collapse"
+                        data-bs-target="#{{ id_detalle }}" aria-controls="{{ id_detalle }}" aria-expanded="false">
+                    {{ titulo }}<span class="visually-hidden">, detalles del departamento</span>
+                </button>
+            </h2>
+            <p class="catalog-card-location">
+                {% if pub.desarrollo %}{{ pub.desarrollo }} · {% endif %}CP {{ pub.codigo_postal }}, Querétaro
+            </p>
+
+            <ul class="catalog-card-specs" aria-label="Dimensiones y distribución">
+                <li>{{ icono('recamaras') }} <span>{{ pub.recamaras if pub.recamaras is not none else '—' }} {{ 'recámara' if pub.recamaras == 1 else 'recámaras' }}</span></li>
+                <li>{{ icono('banos') }} <span>{{ '%g'|format(pub.banos) if pub.banos is not none else '—' }} {{ 'baño' if pub.banos == 1 else 'baños' }}</span></li>
+                <li>{{ icono('superficie') }} <span>{{ ('{:,.2f}'.format(pub.superficie_construida)).rstrip('0').rstrip('.') if pub.superficie_construida is not none else '—' }} m²</span></li>
+            </ul>
+            {% if pub.caracteristicas_si %}
+                <ul class="catalog-card-amenities" aria-label="Amenidades">
+                    {% for amenidad in pub.caracteristicas_si[:3] %}
+                        <li>{{ amenidad }}</li>
+                    {% endfor %}
+                    {% if pub.caracteristicas_si|length > 3 %}
+                        <li>+{{ pub.caracteristicas_si|length - 3 }} más</li>
+                    {% endif %}
+                </ul>
+            {% endif %}
+        </div>
+        {% if session.get('id_tipo_usuario') == 1 %}
+            <form class="catalog-save" method="POST"
+                  action="{{ url_for('quitar_favorito' if favorito else 'agregar_favorito', id_publicacion=pub.id_publicacion) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+                <button class="catalog-heart" type="submit" aria-label="Favorito: {{ titulo }}"
+                        aria-pressed="{{ 'true' if favorito else 'false' }}">
+                    {{ icono('corazon') }}
+                </button>
+            </form>
+        {% elif 'id_usuario' not in session %}
+            <a class="catalog-save catalog-heart" href="{{ url_for('login') }}"
+               aria-label="Inicia sesión para guardar en favoritos: {{ titulo }}">
+                {{ icono('corazon') }}
+            </a>
+        {% endif %}
+    </div>
+    <div class="collapse" id="{{ id_detalle }}">
+        <div class="catalog-card-detail">
+            {% if pub.titulo and pub.titulo != titulo %}<h3>{{ pub.titulo }}</h3>{% endif %}
+            <p>{{ pub.descripcion or 'Sin descripción registrada.' }}</p>
+            {% if pub.coordenadas %}<p><strong>Coordenadas:</strong> {{ pub.coordenadas }}</p>{% endif %}
+            {% if pub.estacionamientos is not none %}
+                <p><strong>Cajones de estacionamiento:</strong> {{ pub.estacionamientos }}</p>
+            {% endif %}
+            {% if pub.caracteristicas %}
+                <h3>Características</h3>
+                <ul>
+                    {% for car in pub.caracteristicas %}
+                        <li>{{ car.nombre }}: {{ car.estado }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+    </div>
+</article>
