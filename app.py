@@ -15,6 +15,7 @@ from PIL import Image, UnidentifiedImageError
 from flask import (
     Flask,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -41,6 +42,16 @@ ROL_VENDEDOR = 2
 
 DEFAULT_IMAGE_REL = "img/departamento-default.svg"
 ALLOWED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
+MOTIVOS_BAJA = {
+    "rentado_rentify": "Ya se rentó (por Rentify)",
+    "rentado_otro_medio": "Ya se rentó (por otro medio)",
+    "retiro_propietario": "El propietario decidió retirarla del mercado",
+    "remodelacion": "Voy a hacer remodelaciones o reparaciones",
+    "problemas_legales": "Problemas legales o documentales",
+    "contrato_vencido": "Venció mi contrato con la inmobiliaria",
+    "cambio_uso": "Cambio de uso del inmueble",
+    "otro": "Otro",
+}
 
 
 # ─────────────────────────────────────────────
@@ -68,6 +79,8 @@ def validate_csrf():
     session_token = session.get("_csrf_token")
     form_token = request.form.get("csrf_token", "")
     if not session_token or not form_token or not hmac.compare_digest(session_token, form_token):
+        if request.endpoint == "cambiar_estatus_publicacion":
+            return jsonify(error="La sesión del formulario expiró. Vuelve a iniciar sesión."), 403
         flash("La sesión del formulario expiró o no es válida. Inténtalo de nuevo.", "error")
         return redirect(request.referrer or url_for("inicio"), code=303)
     return None
@@ -982,6 +995,13 @@ def mis_publicaciones():
                    p.descripcion,
                    p.activa,
                    p.fecha_publicacion,
+                   (
+                       SELECT h.motivo
+                       FROM historial_estatus_publicaciones h
+                       WHERE p.activa = 0 AND h.publicacion_id = p.id_publicacion AND h.estatus_nuevo = 0
+                       ORDER BY h.id_historial DESC
+                       LIMIT 1
+                   ) AS motivo_baja,
                    i.id_inmueble,
                    i.precio,
                    i.coordenadas,
@@ -998,10 +1018,10 @@ def mis_publicaciones():
                    ) AS foto_url
                FROM publicaciones p
                INNER JOIN publicaciones_usuario pu ON pu.id_publicacion = p.id_publicacion
-               INNER JOIN inmuebles i ON p.id_inmueble = i.id_inmueble
-               INNER JOIN colonias col ON i.id_colonia = col.id_colonia
-               INNER JOIN codigos_postales cp ON col.id_codigo_postal = cp.id_codigo_postal
-               INNER JOIN tipos_inmueble ti ON i.id_tipo_inmueble = ti.id_tipo_inmueble
+               LEFT JOIN inmuebles i ON p.id_inmueble = i.id_inmueble
+               LEFT JOIN colonias col ON i.id_colonia = col.id_colonia
+               LEFT JOIN codigos_postales cp ON col.id_codigo_postal = cp.id_codigo_postal
+               LEFT JOIN tipos_inmueble ti ON i.id_tipo_inmueble = ti.id_tipo_inmueble
                WHERE pu.id_usuario = %s
                ORDER BY p.activa DESC, p.id_publicacion DESC""",
             (session["id_usuario"],),
@@ -1017,7 +1037,9 @@ def mis_publicaciones():
         if conn is not None:
             conn.close()
 
-    return render_template("mis_publicaciones.html", publicaciones=publicaciones)
+    return render_template(
+        "mis_publicaciones.html", publicaciones=publicaciones, motivos_baja=MOTIVOS_BAJA
+    )
 
 
 @app.route("/mis-publicaciones/<int:id_publicacion>/editar", methods=["GET", "POST"])
@@ -1247,62 +1269,117 @@ def editar_publicacion(id_publicacion: int):
             conn.close()
 
 
-@app.route("/mis-publicaciones/<int:id_publicacion>/eliminar", methods=["POST"])
-@role_required(ROL_VENDEDOR)
-def eliminar_publicacion(id_publicacion: int):
+def _faltantes_para_reactivar(pub: dict) -> list[str]:
+    faltantes = []
+    if not (pub["titulo"] or "").strip():
+        faltantes.append("título")
+    if not (pub["descripcion"] or "").strip():
+        faltantes.append("descripción")
+    if not pub["id_colonia"] or not pub["id_codigo_postal"]:
+        faltantes.append("colonia con código postal")
+    if not pub["id_tipo_inmueble"]:
+        faltantes.append("tipo de inmueble")
+    if _parse_positive_decimal(str(pub["precio"])) is None:
+        faltantes.append("precio mensual válido")
+    latitud, longitud = _split_coordinates(pub["coordenadas"])
+    if _parse_coordinate(latitud, -90, 90) is None or _parse_coordinate(longitud, -180, 180) is None:
+        faltantes.append("coordenadas válidas")
+    return faltantes
+
+
+@app.route("/mis-publicaciones/<int:id_publicacion>/estatus", methods=["POST"])
+def cambiar_estatus_publicacion(id_publicacion: int):
+    id_usuario = session.get("id_usuario")
+    if id_usuario is None:
+        return jsonify(error="Inicia sesión de nuevo para cambiar el estatus."), 401
+    if session.get("id_tipo_usuario") != ROL_VENDEDOR:
+        return jsonify(error="Solo un vendedor puede cambiar el estatus de sus publicaciones."), 403
+
+    accion = request.form.get("accion")
+    if accion not in ("baja", "reactivar"):
+        return jsonify(error="El cambio de estatus solicitado no es válido."), 400
+
+    nuevo_estatus = 0 if accion == "baja" else 1
+    motivo = None
+    comentario = None
+    if nuevo_estatus == 0:
+        motivo = request.form.get("motivo", "").strip()
+        texto = request.form.get("comentario", "").replace("\r\n", "\n").replace("\r", "\n")
+        comentario = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", texto).strip() or None
+        errores = {}
+        if motivo not in MOTIVOS_BAJA:
+            errores["motivo"] = "Selecciona un motivo de baja válido."
+        if len(texto) > 300:
+            errores["comentario"] = "Escribe como máximo 300 caracteres."
+        elif motivo == "otro" and not comentario:
+            errores["comentario"] = "Escribe un comentario cuando el motivo sea «Otro»."
+        if errores:
+            return jsonify(errores=errores), 422
+
     conn = None
     cursor = None
     try:
         conn = get_connection()
+        conn.start_transaction()
         cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            """SELECT p.activa, p.titulo, p.descripcion, i.precio, i.coordenadas,
+                      col.id_colonia, cp.id_codigo_postal, ti.id_tipo_inmueble
+               FROM publicaciones p
+               INNER JOIN publicaciones_usuario pu ON pu.id_publicacion = p.id_publicacion
+               LEFT JOIN inmuebles i ON p.id_inmueble = i.id_inmueble
+               LEFT JOIN colonias col ON i.id_colonia = col.id_colonia
+               LEFT JOIN codigos_postales cp ON col.id_codigo_postal = cp.id_codigo_postal
+               LEFT JOIN tipos_inmueble ti ON i.id_tipo_inmueble = ti.id_tipo_inmueble
+               WHERE p.id_publicacion = %s AND pu.id_usuario = %s
+               LIMIT 1 FOR UPDATE OF p, pu, i""",
+            (id_publicacion, id_usuario),
+        )
+        pub = cursor.fetchone()
+        if pub is None:
+            return jsonify(error="No se encontró una publicación tuya con ese identificador."), 404
 
-        status, pub = _fetch_owned_publication(cursor, id_publicacion, session["id_usuario"])
-        if status == "not_found":
-            return (
-                render_template(
-                    "error_estado.html",
-                    titulo="Publicación no encontrada",
-                    mensaje="La publicación que intentas dar de baja no existe.",
-                    destino_url=url_for("mis_publicaciones"),
-                    destino_texto="Volver a Mis publicaciones",
-                ),
-                404,
-            )
-        if status == "forbidden":
-            return (
-                render_template(
-                    "error_estado.html",
-                    titulo="Acceso denegado",
-                    mensaje="No tienes permiso para dar de baja una publicación que pertenece a otro vendedor.",
-                    destino_url=url_for("mis_publicaciones"),
-                    destino_texto="Volver a Mis publicaciones",
-                ),
-                403,
-            )
+        estatus_anterior = pub["activa"]
+        if estatus_anterior == nuevo_estatus:
+            # A retry after a successful commit should show the saved reason without adding an event.
+            if nuevo_estatus == 0:
+                cursor.execute(
+                    """SELECT motivo FROM historial_estatus_publicaciones
+                       WHERE publicacion_id = %s AND estatus_nuevo = 0
+                       ORDER BY id_historial DESC LIMIT 1""",
+                    (id_publicacion,),
+                )
+                ultima_baja = cursor.fetchone()
+                motivo = ultima_baja["motivo"] if ultima_baja else None
+            return jsonify(activa=bool(nuevo_estatus), motivo=MOTIVOS_BAJA.get(motivo))
 
-        if pub["activa"] == 0:
-            flash("Esta publicación ya estaba dada de baja.", "success")
-            return redirect(url_for("mis_publicaciones"))
+        if nuevo_estatus == 1:
+            faltantes = _faltantes_para_reactivar(pub)
+            if faltantes:
+                return jsonify(error=f"No se puede reactivar. Revisa estos datos: {', '.join(faltantes)}."), 422
 
         cursor.execute(
-            "UPDATE publicaciones SET activa = 0 WHERE id_publicacion = %s",
-            (id_publicacion,),
+            "UPDATE publicaciones SET activa = %s WHERE id_publicacion = %s",
+            (nuevo_estatus, id_publicacion),
+        )
+        cursor.execute(
+            """INSERT INTO historial_estatus_publicaciones
+                   (publicacion_id, estatus_anterior, estatus_nuevo, motivo, comentario, usuario)
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            (id_publicacion, estatus_anterior, nuevo_estatus, motivo, comentario, id_usuario),
         )
         conn.commit()
-
-        flash("Publicación dada de baja correctamente. Ya no aparece en el catálogo público.", "success")
-        return redirect(url_for("mis_publicaciones"))
+        return jsonify(activa=bool(nuevo_estatus), motivo=MOTIVOS_BAJA.get(motivo))
 
     except mysql.connector.Error:
-        if conn is not None:
-            conn.rollback()
-        app.logger.exception("Error al dar de baja publicación")
-        flash("No fue posible dar de baja la publicación. Inténtalo de nuevo.", "error")
-        return redirect(url_for("mis_publicaciones"))
+        app.logger.exception("Error al cambiar el estatus de una publicación")
+        return jsonify(error="No fue posible guardar el cambio de estatus. Inténtalo de nuevo."), 500
     finally:
         if cursor is not None:
             cursor.close()
         if conn is not None:
+            if conn.in_transaction:
+                conn.rollback()
             conn.close()
 
 

@@ -394,6 +394,40 @@ footer {
     background: rgba(0, 0, 0, 0.5);
 }
 
+/* ESTATUS DE MIS PUBLICACIONES */
+
+.dialogo-estatus {
+    width: min(calc(100% - 2rem), 31rem);
+    max-height: calc(100% - 2rem);
+    padding: 1.5rem;
+    border: 1px solid #dee2e6;
+    border-radius: 18px;
+    color: inherit;
+}
+
+.dialogo-estatus::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+}
+
+.dialogo-estatus-publicacion {
+    overflow-wrap: anywhere;
+}
+
+.acciones-estatus:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.dialogo-estatus .acciones-estatus {
+    justify-content: flex-end;
+}
+
+.dialogo-estatus .acciones-estatus .btn {
+    min-height: 44px;
+    border-radius: 10px;
+}
+
 @media (max-width: 576px) {
     .publish-card {
         padding: 25px 20px;
@@ -404,6 +438,10 @@ footer {
     }
 
     .account-actions .btn {
+        width: 100%;
+    }
+
+    .dialogo-estatus .acciones-estatus .btn {
         width: 100%;
     }
 }
