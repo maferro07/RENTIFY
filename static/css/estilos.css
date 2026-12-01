@@ -47,8 +47,9 @@ body {
     box-shadow: 0 3px 12px rgba(0,0,0,0.08);
 }
 
-.search-container div {
+.search-container > .search-field {
     flex: 1;
+    min-width: 0;
     padding-left: 15px;
     border-right: 1px solid #eeeeee;
 }
@@ -81,6 +82,39 @@ body {
 
 .search-button:hover {
     background-color: #e31c5f;
+}
+
+.search-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.search-filter-button {
+    padding: 12px 18px;
+    border: 1px solid #cf2049;
+    border-radius: 50px;
+    background: white;
+    color: #cf2049;
+    font-weight: bold;
+}
+
+.search-filter-button:hover,
+.search-filter-button[aria-expanded="true"] {
+    background: #fff1f4;
+}
+
+.catalog-filter-panel {
+    max-width: 950px;
+    margin-inline: auto;
+}
+
+.catalog-filter-panel .form-label {
+    font-weight: 600;
+}
+
+.catalog-filter-panel .form-check-input:checked {
+    background-color: #cf2049;
+    border-color: #cf2049;
 }
 
 /* CATEGORÍAS */
@@ -173,10 +207,14 @@ footer {
         border-radius: 20px;
     }
 
-    .search-container div {
+    .search-container > .search-field {
         border-right: none;
         border-bottom: 1px solid #eeeeee;
         padding: 10px;
+    }
+
+    .search-actions > button {
+        flex: 1;
     }
 
     .categories {

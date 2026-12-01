@@ -1,0 +1,13 @@
+                <fieldset class="mb-4">
+                    <legend class="h6 fw-semibold">Detalles del inmueble (opcionales)</legend>
+                    <div class="row g-3">
+                        {% for campo, (etiqueta, minimo, maximo, paso) in catalogs.detalles_inmueble.items() %}
+                            <div class="col-12 col-sm-6">
+                                <label class="form-label" for="{{ campo }}">{{ etiqueta }}</label>
+                                <input type="number" class="form-control" id="{{ campo }}" name="{{ campo }}"
+                                       min="{{ minimo }}" max="{{ maximo }}" step="{{ paso }}"
+                                       value="{{ form_data.get('detalles', {}).get(campo, '') }}">
+                            </div>
+                        {% endfor %}
+                    </div>
+                </fieldset>
