@@ -8,6 +8,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from functools import wraps
 from io import BytesIO
+from time import time
 
 import mysql.connector
 from PIL import Image, UnidentifiedImageError
@@ -26,6 +27,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import GEOAPIFY_PUBLIC_API_KEY, MAX_IMAGE_BYTES, SECRET_KEY, UPLOAD_FOLDER, UPLOAD_SUBDIR
 from database import get_connection
+from notificaciones import enviar_consulta
 from ubicacion_postal import CentroPostalNoDisponible, centro_en_area, centro_postal, leer_area_mapa
 
 app = Flask(__name__)
@@ -39,6 +41,7 @@ app.config["MAX_CONTENT_LENGTH"] = MAX_IMAGE_BYTES + 1024 * 1024  # Margen para 
 
 ROL_CLIENTE = 1
 ROL_VENDEDOR = 2
+VENTANA_CONSULTAS = 15 * 60
 
 DEFAULT_IMAGE_REL = "img/departamento-default.svg"
 ALLOWED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
@@ -90,8 +93,10 @@ def validate_csrf():
         return None
     session_token = session.get("_csrf_token")
     form_token = request.form.get("csrf_token", "")
-    if not session_token or not form_token or not hmac.compare_digest(session_token, form_token):
-        if request.endpoint == "cambiar_estatus_publicacion":
+    if request.endpoint == "crear_consulta":
+        form_token = request.headers.get("X-CSRF-Token") or form_token
+    if not session_token or not form_token or not hmac.compare_digest(session_token.encode(), form_token.encode()):
+        if request.endpoint in ("cambiar_estatus_publicacion", "crear_consulta"):
             return jsonify(error="La sesión del formulario expiró. Vuelve a iniciar sesión."), 403
         flash("La sesión del formulario expiró o no es válida. Inténtalo de nuevo.", "error")
         return redirect(request.referrer or url_for("inicio"), code=303)
@@ -100,6 +105,8 @@ def validate_csrf():
 
 @app.errorhandler(RequestEntityTooLarge)
 def handle_file_too_large(_error):
+    if request.endpoint == "crear_consulta":
+        return jsonify(error="La consulta excede el tamaño permitido."), 413
     flash("La fotografía supera el tamaño máximo permitido (5 MB).", "error")
     return redirect(request.referrer or url_for("publicar"))
 
@@ -144,22 +151,21 @@ def _detect_image_extension(data: bytes) -> str | None:
 
 def _is_valid_image(data: bytes, detected_ext: str) -> bool:
     """Comprueba que Pillow pueda verificar y decodificar la imagen."""
-    expected_formats = {
-        "jpg": "JPEG",
-        "png": "PNG",
-        "webp": "WEBP",
+    expected_types = {
+        "jpg": ("JPEG", "image/jpeg"),
+        "png": ("PNG", "image/png"),
+        "webp": ("WEBP", "image/webp"),
     }
-    expected_format = expected_formats.get(detected_ext)
-
-    if not expected_format:
+    if detected_ext not in expected_types:
         return False
+    expected_format, expected_mime = expected_types[detected_ext]
 
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
 
             with Image.open(BytesIO(data)) as image:
-                if image.format != expected_format:
+                if image.format != expected_format or Image.MIME.get(image.format) != expected_mime:
                     return False
                 image.verify()
 
@@ -544,7 +550,7 @@ def _fetch_owned_publication(cursor, id_publicacion: int, id_usuario: int) -> tu
                    SELECT f.url
                    FROM fotos_inmueble f
                    WHERE f.id_inmueble = i.id_inmueble
-                   ORDER BY f.id_foto_inmueble ASC
+                   ORDER BY f.es_principal DESC, f.orden ASC, f.id_foto_inmueble ASC
                    LIMIT 1
                ) AS foto_url
            FROM publicaciones p
@@ -662,7 +668,7 @@ def inicio(formato="html"):
                     SELECT f.url
                     FROM fotos_inmueble f
                     WHERE f.id_inmueble = i.id_inmueble
-                    ORDER BY f.id_foto_inmueble ASC
+                    ORDER BY f.es_principal DESC, f.orden ASC, f.id_foto_inmueble ASC
                     LIMIT 1
                 ) AS foto_url
             FROM publicaciones p
@@ -790,6 +796,202 @@ def inicio(formato="html"):
         hay_filtros=bool(parametros_busqueda or area_mapa),
         filtros_abiertos=bool(detalles_activos or errores_detalles or amenidades),
     )
+
+
+# ─────────────────────────────────────────────
+#  API DE DETALLE Y CONTACTO
+# ─────────────────────────────────────────────
+ARRENDADOR_DE_PUBLICACION = """
+    LEFT JOIN usuarios arr ON arr.id_usuario = (
+        SELECT u.id_usuario
+        FROM publicaciones_usuario pu
+        INNER JOIN usuarios u ON u.id_usuario = pu.id_usuario
+        WHERE pu.id_publicacion = p.id_publicacion AND u.id_tipo_usuario = %s
+        ORDER BY pu.id_publicacion_usuario ASC LIMIT 1
+    )
+"""
+
+
+def _detalle_publicacion(cursor, id_publicacion: int) -> dict | None:
+    cursor.execute(
+        f"""SELECT p.id_publicacion, p.titulo, p.descripcion, p.fecha_publicacion,
+                   i.id_inmueble, i.precio, i.recamaras, i.banos, i.superficie_construida, i.estacionamientos,
+                   c.id_colonia, c.nombre AS colonia, cp.numero AS codigo_postal, ti.tipo AS tipo_inmueble,
+                   NULLIF(TRIM(CONCAT_WS(' ', arr.nombres, arr.apellidos)), '') AS arrendador
+            FROM publicaciones p
+            INNER JOIN inmuebles i ON i.id_inmueble = p.id_inmueble
+            LEFT JOIN colonias c ON c.id_colonia = i.id_colonia
+            LEFT JOIN codigos_postales cp ON cp.id_codigo_postal = c.id_codigo_postal
+            LEFT JOIN tipos_inmueble ti ON ti.id_tipo_inmueble = i.id_tipo_inmueble
+            {ARRENDADOR_DE_PUBLICACION}
+            WHERE p.id_publicacion = %s AND p.activa = 1""",
+        (ROL_VENDEDOR, id_publicacion),
+    )
+    pub = cursor.fetchone()
+    if pub is None:
+        return None
+
+    cursor.execute(
+        """SELECT id_foto_inmueble AS id, url, orden, es_principal
+           FROM fotos_inmueble WHERE id_inmueble = %s
+             AND url IS NOT NULL AND TRIM(url) <> ''
+           ORDER BY es_principal DESC, orden ASC, id_foto_inmueble ASC""",
+        (pub["id_inmueble"],),
+    )
+    imagenes = [
+        {**foto, "url": _resolve_foto_url(foto["url"]), "es_principal": indice == 0}
+        for indice, foto in enumerate(cursor.fetchall())
+    ]
+    pub = _enrich_publications(cursor, [pub])[0]
+    pub["imagenes"] = imagenes
+    if imagenes:
+        pub["imagen_url"] = imagenes[0]["url"]
+    for campo in ("precio", "banos", "superficie_construida"):
+        if pub[campo] is not None:
+            pub[campo] = float(pub[campo])
+    return pub
+
+
+def _contacto_publicacion(cursor, id_publicacion: int, *, bloquear: bool = False) -> dict | None:
+    bloqueo = "FOR SHARE OF p" if bloquear else ""
+    cursor.execute(
+        f"""SELECT arr.id_usuario, arr.correo, arr.telefono
+            FROM publicaciones p {ARRENDADOR_DE_PUBLICACION}
+            WHERE p.id_publicacion = %s AND p.activa = 1 {bloqueo}""",
+        (ROL_VENDEDOR, id_publicacion),
+    )
+    return cursor.fetchone()
+
+
+@app.get("/api/publicaciones/<int:id_publicacion>")
+def detalle_publicacion(id_publicacion: int):
+    try:
+        with get_connection() as conn, conn.cursor(dictionary=True) as cursor:
+            publicacion = _detalle_publicacion(cursor, id_publicacion)
+    except mysql.connector.Error:
+        app.logger.exception("Error al cargar el detalle de una publicación")
+        return jsonify(error="No fue posible consultar la publicación."), 503
+    if publicacion is None:
+        return jsonify(error="Publicación no disponible."), 404
+
+    respuesta = jsonify(publicacion=publicacion, csrf_token=get_csrf_token())
+    respuesta.cache_control.no_store = True
+    return respuesta
+
+
+@app.get("/api/publicaciones/<int:id_publicacion>/telefono")
+def telefono_arrendador(id_publicacion: int):
+    if "id_usuario" not in session:
+        return jsonify(error="Inicia sesión para ver el teléfono."), 401
+    try:
+        with get_connection() as conn, conn.cursor(dictionary=True) as cursor:
+            contacto = _contacto_publicacion(cursor, id_publicacion)
+    except mysql.connector.Error:
+        app.logger.exception("Error al consultar el teléfono del arrendador")
+        return jsonify(error="No fue posible consultar el teléfono."), 503
+    if not contacto or not contacto["telefono"]:
+        return jsonify(error="Teléfono no disponible."), 404
+    respuesta = jsonify(telefono=contacto["telefono"])
+    respuesta.cache_control.no_store = True
+    return respuesta
+
+
+def _permitir_consulta(cursor, ventana: int) -> bool:
+    actores = {f"ip:{request.remote_addr or 'desconocida'}": 10}
+    if "id_usuario" in session:
+        actores[f"usuario:{session['id_usuario']}"] = 5
+    claves = sorted((hmac.digest(app.secret_key.encode(), actor.encode(), "sha256"), limite)
+                    for actor, limite in actores.items())
+    for clave, limite in claves:
+        cursor.execute(
+            """INSERT INTO limites_consultas (clave, ventana, cantidad) VALUES (%s, %s, 1)
+               ON DUPLICATE KEY UPDATE cantidad = IF(ventana = %s, LEAST(cantidad + 1, %s), 1),
+                                       ventana = %s""",
+            (clave, ventana, ventana, limite + 1, ventana),
+        )
+        cursor.execute("SELECT cantidad FROM limites_consultas WHERE clave = %s", (clave,))
+        if cursor.fetchone()["cantidad"] > limite:
+            return False
+    return True
+
+
+def _validar_consulta(datos: dict) -> tuple[dict, dict]:
+    campos = {}
+    for campo in ("nombre", "correo", "telefono", "mensaje"):
+        valor = datos.get(campo, "")
+        campos[campo] = valor.strip() if isinstance(valor, str) else ""
+
+    nombre, correo, telefono, mensaje = (campos[campo] for campo in ("nombre", "correo", "telefono", "mensaje"))
+    errores = {}
+    if not nombre or len(nombre) > 100 or re.search(r"[\x00-\x1f\x7f]", nombre):
+        errores["nombre"] = "Escribe un nombre de hasta 100 caracteres."
+    usuario, _, dominio = correo.rpartition("@")
+    atomo = r"[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+"
+    etiqueta = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+    if (len(correo) > 254 or len(usuario) > 64
+            or not re.fullmatch(rf"{atomo}(?:\.{atomo})*", usuario)
+            or not re.fullmatch(rf"{etiqueta}(?:\.{etiqueta})+", dominio)):
+        errores["correo"] = "Escribe un correo electrónico válido."
+    if telefono:
+        digitos = re.sub(r"[^0-9]", "", telefono)
+        if not re.fullmatch(r"\+?[0-9 ()-]+", telefono) or not 10 <= len(digitos) <= 15:
+            errores["telefono"] = "Escribe un teléfono válido con 10 a 15 dígitos."
+        campos["telefono"] = ("+" if telefono.startswith("+") else "") + digitos
+    elif datos.get("telefono") not in (None, "") and not isinstance(datos["telefono"], str):
+        errores["telefono"] = "Escribe el teléfono como texto."
+    else:
+        campos["telefono"] = None
+    if not mensaje or len(mensaje) > 1000:
+        errores["mensaje"] = "Escribe un mensaje de hasta 1000 caracteres."
+    return campos, errores
+
+
+@app.post("/api/publicaciones/<int:id_publicacion>/consultas")
+def crear_consulta(id_publicacion: int):
+    ahora = int(time())
+    ventana = ahora // VENTANA_CONSULTAS
+    try:
+        with get_connection() as conn, conn.cursor(dictionary=True) as cursor:
+            if not _permitir_consulta(cursor, ventana):
+                conn.rollback()
+                espera = (ventana + 1) * VENTANA_CONSULTAS - ahora
+                return jsonify(error="Has enviado demasiadas solicitudes. Inténtalo más tarde."), 429, {"Retry-After": str(espera)}
+            conn.commit()
+
+            datos = request.get_json(silent=True) if request.is_json else request.form
+            if datos is None or (request.is_json and not isinstance(datos, dict)):
+                return jsonify(error="El cuerpo de la consulta debe ser un objeto JSON o un formulario."), 400
+            consulta, errores = _validar_consulta(datos)
+            if errores:
+                return jsonify(errores=errores), 422
+
+            contacto = _contacto_publicacion(cursor, id_publicacion, bloquear=True)
+            if contacto is None:
+                return jsonify(error="Publicación no disponible."), 404
+            destinatario = (contacto["correo"] or "").strip()
+            if destinatario and destinatario.casefold() == consulta["correo"].casefold():
+                return jsonify(error="No puedes contactarte desde tu propia publicación."), 403
+            if "id_usuario" in session:
+                cursor.execute(
+                    "SELECT 1 FROM publicaciones_usuario WHERE id_publicacion = %s AND id_usuario = %s LIMIT 1",
+                    (id_publicacion, session["id_usuario"]),
+                )
+                if cursor.fetchone():
+                    return jsonify(error="No puedes contactarte desde tu propia publicación."), 403
+
+            cursor.execute(
+                """INSERT INTO consultas (id_publicacion, nombre, correo, telefono, mensaje)
+                   VALUES (%s, %s, %s, %s, %s)""",
+                (id_publicacion, consulta["nombre"], consulta["correo"], consulta["telefono"], consulta["mensaje"]),
+            )
+            id_consulta = cursor.lastrowid
+            conn.commit()
+    except mysql.connector.Error:
+        app.logger.exception("Error al guardar una consulta")
+        return jsonify(error="No fue posible guardar la consulta."), 503
+
+    enviado = enviar_consulta(destinatario, id_publicacion, consulta)
+    return jsonify(id=id_consulta, estatus="nuevo", correo_enviado=enviado), 201
 
 
 # ─────────────────────────────────────────────
@@ -1049,8 +1251,8 @@ def publicar():
             )
 
             cursor.execute(
-                """INSERT INTO fotos_inmueble (url, id_inmueble)
-                   VALUES (%s, %s)""",
+                """INSERT INTO fotos_inmueble (url, id_inmueble, orden, es_principal)
+                   VALUES (%s, %s, 1, 1)""",
                 (foto_db_url, id_inmueble),
             )
 
@@ -1126,7 +1328,7 @@ def mis_publicaciones():
                        SELECT f.url
                        FROM fotos_inmueble f
                        WHERE f.id_inmueble = i.id_inmueble
-                       ORDER BY f.id_foto_inmueble ASC
+                       ORDER BY f.es_principal DESC, f.orden ASC, f.id_foto_inmueble ASC
                        LIMIT 1
                    ) AS foto_url
                FROM publicaciones p
@@ -1254,7 +1456,7 @@ def editar_publicacion(id_publicacion: int):
 
         new_saved_path = None
         new_foto_db_url = None
-        old_foto_db_url = pub.get("foto_url")
+        foto_a_eliminar = None
 
         if payload["has_new_photo"]:
             new_saved_path, new_foto_db_url = _save_uploaded_image(
@@ -1296,18 +1498,23 @@ def editar_publicacion(id_publicacion: int):
 
             if new_foto_db_url:
                 cursor.execute(
-                    "SELECT id_foto_inmueble FROM fotos_inmueble WHERE id_inmueble = %s ORDER BY id_foto_inmueble ASC LIMIT 1",
+                    """SELECT id_foto_inmueble, url FROM fotos_inmueble WHERE id_inmueble = %s
+                       ORDER BY es_principal DESC, orden ASC, id_foto_inmueble ASC LIMIT 1 FOR UPDATE""",
                     (pub["id_inmueble"],),
                 )
                 foto_row = cursor.fetchone()
                 if foto_row:
                     cursor.execute(
-                        "UPDATE fotos_inmueble SET url = %s WHERE id_foto_inmueble = %s",
+                        "UPDATE fotos_inmueble SET url = %s, es_principal = 1 WHERE id_foto_inmueble = %s",
                         (new_foto_db_url, foto_row["id_foto_inmueble"]),
                     )
+                    if foto_row["url"]:
+                        cursor.execute("SELECT 1 FROM fotos_inmueble WHERE url = %s LIMIT 1", (foto_row["url"],))
+                        if not cursor.fetchone():
+                            foto_a_eliminar = foto_row["url"]
                 else:
                     cursor.execute(
-                        "INSERT INTO fotos_inmueble (url, id_inmueble) VALUES (%s, %s)",
+                        "INSERT INTO fotos_inmueble (url, id_inmueble, orden, es_principal) VALUES (%s, %s, 1, 1)",
                         (new_foto_db_url, pub["id_inmueble"]),
                     )
 
@@ -1353,8 +1560,8 @@ def editar_publicacion(id_publicacion: int):
                     pass
             raise
 
-        if new_foto_db_url and old_foto_db_url and old_foto_db_url != new_foto_db_url:
-            _remove_uploaded_file_if_local(old_foto_db_url)
+        if foto_a_eliminar:
+            _remove_uploaded_file_if_local(foto_a_eliminar)
 
         flash("Cambios guardados correctamente en tu publicación.", "success")
         return redirect(url_for("mis_publicaciones"))
@@ -1532,7 +1739,7 @@ def mis_favoritos():
                        SELECT f.url
                        FROM fotos_inmueble f
                        WHERE f.id_inmueble = i.id_inmueble
-                       ORDER BY f.id_foto_inmueble ASC
+                       ORDER BY f.es_principal DESC, f.orden ASC, f.id_foto_inmueble ASC
                        LIMIT 1
                    ) AS foto_url
                FROM favoritos fav
