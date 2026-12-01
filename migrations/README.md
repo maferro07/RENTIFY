@@ -21,6 +21,7 @@ Para conservar intacta la base `viviendas_proyecto`, usa un esquema separado par
    5. `005_intereses_usuario_unicidad.sql`
    6. `006_historial_estatus_publicaciones.sql`
    7. `007_detalles_inmuebles.sql`
+   8. `008_catalogo_postal_queretaro.sql`
 
 ## B. Instalación existente con datos previos
 
@@ -33,5 +34,6 @@ Si ya cuentas con un esquema con datos previos (sin volver a importar el dump), 
 5. `005_intereses_usuario_unicidad.sql` — elimina posibles duplicados en `intereses_usuario` y añade la restricción única `(id_usuario, id_tipo_interes)` que respalda «Mis preferencias».
 6. `006_historial_estatus_publicaciones.sql` — crea el historial de bajas y reactivaciones de publicaciones.
 7. `007_detalles_inmuebles.sql` — añade campos opcionales de recámaras, baños, cajones y superficie construida. Carga los datos disponibles del CSV para 182 inmuebles del respaldo que coinciden de forma única por precio y coordenadas. El respaldo contiene 16 inmuebles con coincidencias ambiguas que conservan los detalles vacíos. La carga no crea publicaciones.
+8. `008_catalogo_postal_queretaro.sql` — agrega los pares de asentamiento y código postal de `Santiago_de_Queretaro.xlsx`. Se conserva el catálogo anterior, incluidos los asentamientos que no figuran en la hoja. Si un mismo nombre aparece con códigos distintos, cada par se conserva como opción separada.
 
-Ejecuta únicamente las migraciones pendientes, en orden. Si tu esquema ya tiene la 006, ejecuta la 007 una vez antes de iniciar esta versión. Las publicaciones existentes conservan su estatus y el historial sigue registrando los cambios a partir de la aplicación de la 006.
+Ejecuta únicamente las migraciones pendientes, en orden. Si tu esquema ya tiene la 007, selecciona la base de RENTIFY y ejecuta el script completo de la 008 en la misma sesión. La 008 se puede ejecutar de nuevo sin agregar pares duplicados.
