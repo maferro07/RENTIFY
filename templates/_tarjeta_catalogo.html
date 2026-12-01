@@ -1,5 +1,5 @@
 {% set titulo = 'Departamento en ' ~ pub.colonia %}
-{% set id_detalle = 'caracteristicas' ~ pub.id_publicacion %}
+{% set enlace_detalle = url_for('detalle_departamento', id_publicacion=pub.id_publicacion, **parametros_resultados) %}
 {% set favorito = pub.id_publicacion in favoritos_ids %}
 <article class="catalog-card" id="publicacion-{{ pub.id_publicacion }}"
          data-mapa-colonia="{{ pub.colonia }}" data-mapa-cp="{{ pub.codigo_postal or '' }}"
@@ -24,10 +24,7 @@
                 {% endif %}
             </p>
             <h2 class="catalog-card-title">
-                <button type="button" class="catalog-detail-trigger" data-bs-toggle="collapse"
-                        data-bs-target="#{{ id_detalle }}" aria-controls="{{ id_detalle }}" aria-expanded="false">
-                    {{ titulo }}<span class="visually-hidden">, detalles del departamento</span>
-                </button>
+                <a class="catalog-detail-link" href="{{ enlace_detalle }}">{{ titulo }}</a>
             </h2>
             <p class="catalog-card-location">
                 {% if pub.desarrollo %}{{ pub.desarrollo }} · {% endif %}CP {{ pub.codigo_postal }}, Querétaro
@@ -65,22 +62,5 @@
                 {{ icono('corazon') }}
             </a>
         {% endif %}
-    </div>
-    <div class="collapse" id="{{ id_detalle }}">
-        <div class="catalog-card-detail">
-            {% if pub.titulo and pub.titulo != titulo %}<h3>{{ pub.titulo }}</h3>{% endif %}
-            <p>{{ pub.descripcion or 'Sin descripción registrada.' }}</p>
-            {% if pub.estacionamientos is not none %}
-                <p><strong>Cajones de estacionamiento:</strong> {{ pub.estacionamientos }}</p>
-            {% endif %}
-            {% if pub.caracteristicas %}
-                <h3>Características</h3>
-                <ul>
-                    {% for car in pub.caracteristicas %}
-                        <li>{{ car.nombre }}: {{ car.estado }}</li>
-                    {% endfor %}
-                </ul>
-            {% endif %}
-        </div>
     </div>
 </article>

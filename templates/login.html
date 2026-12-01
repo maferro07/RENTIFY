@@ -35,6 +35,9 @@
 
             <form method="POST" action="{{ url_for('login_post') }}" novalidate>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% if request.values.get('next') %}
+                    <input type="hidden" name="next" value="{{ request.values.get('next') }}">
+                {% endif %}
 
                 <div class="mb-3">
                     <label for="correo" class="form-label">Correo electrónico</label>

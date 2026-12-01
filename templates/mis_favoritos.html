@@ -43,16 +43,24 @@
             <div class="row g-4" id="listaFavoritos">
                 {% for pub in publicaciones %}
                     <div class="col-12 col-md-6 col-lg-4">
-                        <article class="property-card h-100 border rounded-4 p-3 d-flex flex-column">
+                        <article class="property-card catalog-favorite-card h-100 border rounded-4 p-3 d-flex flex-column">
                             <img
                                 src="{{ pub.imagen_url }}"
                                 alt="{{ pub.titulo or (pub.tipo_inmueble ~ ' en ' ~ pub.colonia) }}">
 
                             <div class="property-info flex-grow-1">
-                                <h5>{{ pub.titulo or (pub.tipo_inmueble ~ ' en ' ~ pub.colonia) }}</h5>
+                                <h5>
+                                    <a class="catalog-detail-link" href="{{ url_for('detalle_departamento', id_publicacion=pub.id_publicacion) }}">
+                                        {{ pub.titulo or ('Departamento en ' ~ pub.colonia) }}
+                                    </a>
+                                </h5>
                                 <p>{{ pub.colonia }}, CP {{ pub.codigo_postal }}, Querétaro, México</p>
 
-                                <strong>${{ "{:,.2f}".format(pub.precio) }} MXN <span>mensuales</span></strong>
+                                {% if pub.precio is not none %}
+                                    <strong>${{ "{:,.2f}".format(pub.precio) }} MXN <span>mensuales</span></strong>
+                                {% else %}
+                                    <strong>Precio sin registrar</strong>
+                                {% endif %}
 
                                 <div class="property-quick-info">
                                     <span>{{ pub.tipo_inmueble }}</span>
@@ -60,32 +68,6 @@
                                     {% for car in pub.caracteristicas_si[:3] %}
                                         <span>{{ car }}</span>
                                     {% endfor %}
-                                </div>
-
-                                <button
-                                    class="btn btn-outline-dark w-100 mt-3"
-                                    type="button"
-                                    data-bs-toggle="collapse"
-                                    data-bs-target="#favDetalles{{ pub.id_publicacion }}"
-                                    aria-expanded="false">
-                                    Ver detalles y características
-                                </button>
-
-                                <div class="collapse mt-3" id="favDetalles{{ pub.id_publicacion }}">
-                                    <h6>Descripción</h6>
-                                    <p>{{ pub.descripcion or 'Sin descripción registrada.' }}</p>
-
-                                    <p><strong>Ubicación:</strong> {{ pub.colonia }}, CP {{ pub.codigo_postal }}</p>
-
-                                    <hr>
-                                    <h6>Características</h6>
-                                    {% if pub.caracteristicas %}
-                                        {% for car in pub.caracteristicas %}
-                                            <p><strong>{{ car.nombre }}:</strong> {{ car.estado }}</p>
-                                        {% endfor %}
-                                    {% else %}
-                                        <p class="text-muted">Sin características registradas.</p>
-                                    {% endif %}
                                 </div>
                             </div>
 
