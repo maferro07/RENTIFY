@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from functools import wraps
 from io import BytesIO
 from time import time
+from urllib.parse import urlencode
 
 import mysql.connector
 from PIL import Image, UnidentifiedImageError
@@ -26,9 +27,9 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import GEOAPIFY_PUBLIC_API_KEY, MAX_IMAGE_BYTES, SECRET_KEY, UPLOAD_FOLDER, UPLOAD_SUBDIR
+from correo import enviar_correo_consulta
 from database import get_connection
-from notificaciones import enviar_consulta
-from ubicacion_postal import CentroPostalNoDisponible, centro_en_area, centro_postal, leer_area_mapa
+from ubicacion_postal import LIMITES_MAPA, CentroPostalNoDisponible, centro_en_area, centro_postal, leer_area_mapa
 
 app = Flask(__name__)
 app.secret_key = SECRET_KEY
@@ -308,7 +309,7 @@ def login_required(f):
 def _get_safe_redirect_url(default_endpoint: str) -> str:
     """Permite redirigir solo a rutas locales seguras del mismo sitio."""
     target = request.form.get("next", "").strip()
-    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
+    if target.startswith("/") and not target.startswith("//") and not re.search(r"[\\\x00-\x20\x7f]", target):
         return target
     return url_for(default_endpoint)
 
@@ -569,6 +570,18 @@ def _fetch_owned_publication(cursor, id_publicacion: int, id_usuario: int) -> tu
 # ─────────────────────────────────────────────
 #  INICIO (CATÁLOGO ACTIVO Y FILTROS)
 # ─────────────────────────────────────────────
+def _favoritos_activos(cursor) -> set[int]:
+    if session.get("id_tipo_usuario") != ROL_CLIENTE or "id_usuario" not in session:
+        return set()
+    cursor.execute(
+        """SELECT f.id_publicacion FROM favoritos f
+           INNER JOIN publicaciones p ON p.id_publicacion = f.id_publicacion
+           WHERE f.id_usuario = %s AND p.activa = 1""",
+        (session["id_usuario"],),
+    )
+    return {row["id_publicacion"] for row in cursor.fetchall()}
+
+
 @app.get("/api/centros-postales/<codigo>")
 def api_centro_postal(codigo):
     if not re.fullmatch(r"[0-9]{5}", codigo):
@@ -628,7 +641,6 @@ def inicio(formato="html"):
     favoritos_ids: set[int] = set()
     tipos_interes = []
     amenidades = []
-    es_cliente = session.get("id_tipo_usuario") == ROL_CLIENTE and "id_usuario" in session
 
     conn = None
     cursor = None
@@ -714,14 +726,8 @@ def inicio(formato="html"):
         cursor.execute(query, tuple(params))
         publicaciones = _enrich_publications(cursor, cursor.fetchall())
 
-        if es_cliente and formato == "html":
-            cursor.execute(
-                """SELECT f.id_publicacion FROM favoritos f
-                   INNER JOIN publicaciones p ON p.id_publicacion = f.id_publicacion
-                   WHERE f.id_usuario = %s AND p.activa = 1""",
-                (session["id_usuario"],),
-            )
-            favoritos_ids = {row["id_publicacion"] for row in cursor.fetchall()}
+        if formato == "html":
+            favoritos_ids = _favoritos_activos(cursor)
 
     except mysql.connector.Error:
         app.logger.exception("Error al consultar publicaciones en inicio")
@@ -795,6 +801,8 @@ def inicio(formato="html"):
         ordenes=ORDENES_CATALOGO,
         hay_filtros=bool(parametros_busqueda or area_mapa),
         filtros_abiertos=bool(detalles_activos or errores_detalles or amenidades),
+        parametros_resultados={**parametros_busqueda, **(area_mapa or {}),
+                              **({"vista": "mapa"} if request.args.get("vista") == "mapa" else {})},
     )
 
 
@@ -852,15 +860,92 @@ def _detalle_publicacion(cursor, id_publicacion: int) -> dict | None:
     return pub
 
 
+@app.get("/departamentos/<int:id_publicacion>")
+def detalle_departamento(id_publicacion: int):
+    claves = ("id_colonia", "codigo_postal", "precio_min", "precio_max", "orden", "vista", "amenidad",
+              *LIMITES_MAPA, *(f"{campo}_min" for campo in DETALLES_INMUEBLE))
+    resultados = url_for("inicio", **{clave: request.args.getlist(clave) for clave in claves if clave in request.args})
+    publicacion = None
+    favoritos_ids = set()
+    visitante = {}
+    propio = False
+    tiene_telefono = False
+    aviso = "Este departamento ya no está disponible"
+    codigo = 404
+    try:
+        with get_connection() as conn, conn.cursor(dictionary=True) as cursor:
+            publicacion = _detalle_publicacion(cursor, id_publicacion)
+            favoritos_ids = _favoritos_activos(cursor)
+            if publicacion is not None:
+                codigo = 200
+                contacto = _contacto_publicacion(cursor, id_publicacion)
+                tiene_telefono = bool(contacto and _telefono_whatsapp(contacto["telefono"]))
+                if "id_usuario" in session:
+                    propio = _es_dueno_publicacion(cursor, id_publicacion)
+                    if not propio:
+                        cursor.execute(
+                            "SELECT TRIM(CONCAT_WS(' ', nombres, apellidos)) AS nombre, correo FROM usuarios WHERE id_usuario = %s",
+                            (session["id_usuario"],),
+                        )
+                        visitante = cursor.fetchone() or {}
+                        correo_arrendador = (contacto or {}).get("correo") or ""
+                        if correo_arrendador and (visitante.get("correo") or "").casefold() == correo_arrendador.casefold():
+                            visitante = {}
+    except mysql.connector.Error:
+        app.logger.exception("Error al cargar la página de detalle")
+        publicacion = None
+        aviso = "No se pudo cargar el departamento"
+        codigo = 503
+
+    respuesta = app.make_response((render_template(
+        "detalle_departamento.html", pub=publicacion, aviso=aviso, resultados=resultados,
+        favoritos_ids=favoritos_ids, geoapify_public_api_key=GEOAPIFY_PUBLIC_API_KEY,
+        imagen_placeholder=url_for("static", filename=DEFAULT_IMAGE_REL),
+        visitante=visitante, propio=propio, tiene_telefono=tiene_telefono,
+        mensaje_inicial=_mensaje_contacto(publicacion["colonia"]) if publicacion else "",
+    ), codigo))
+    respuesta.cache_control.no_store = True
+    return respuesta
+
+
 def _contacto_publicacion(cursor, id_publicacion: int, *, bloquear: bool = False) -> dict | None:
     bloqueo = "FOR SHARE OF p" if bloquear else ""
     cursor.execute(
-        f"""SELECT arr.id_usuario, arr.correo, arr.telefono
+        f"""SELECT arr.id_usuario, arr.correo, arr.telefono, c.nombre AS colonia
             FROM publicaciones p {ARRENDADOR_DE_PUBLICACION}
+            LEFT JOIN inmuebles i ON i.id_inmueble = p.id_inmueble
+            LEFT JOIN colonias c ON c.id_colonia = i.id_colonia
             WHERE p.id_publicacion = %s AND p.activa = 1 {bloqueo}""",
         (ROL_VENDEDOR, id_publicacion),
     )
     return cursor.fetchone()
+
+
+def _es_dueno_publicacion(cursor, id_publicacion: int) -> bool:
+    if "id_usuario" not in session:
+        return False
+    cursor.execute(
+        "SELECT 1 FROM publicaciones_usuario WHERE id_publicacion = %s AND id_usuario = %s LIMIT 1",
+        (id_publicacion, session["id_usuario"]),
+    )
+    return cursor.fetchone() is not None
+
+
+def _mensaje_contacto(colonia: str | None) -> str:
+    zona = f" en {colonia}" if colonia else ""
+    return f"Hola, me interesa el departamento{zona} que vi en Rentify. ¿Sigue disponible?"
+
+
+def _telefono_whatsapp(telefono: str | None) -> str | None:
+    original = (telefono or "").strip()
+    if not re.fullmatch(r"\+?[0-9 ()-]+", original):
+        return None
+    numero = re.sub(r"[^0-9]", "", original)
+    if len(numero) == 10 and not original.startswith("+"):
+        numero = "52" + numero
+    if len(numero) == 13 and numero.startswith("521"):
+        numero = "52" + numero[3:]
+    return numero if re.fullmatch(r"[1-9][0-9]{9,14}", numero) else None
 
 
 @app.get("/api/publicaciones/<int:id_publicacion>")
@@ -891,7 +976,14 @@ def telefono_arrendador(id_publicacion: int):
         return jsonify(error="No fue posible consultar el teléfono."), 503
     if not contacto or not contacto["telefono"]:
         return jsonify(error="Teléfono no disponible."), 404
-    respuesta = jsonify(telefono=contacto["telefono"])
+    if request.args.get("canal") == "whatsapp":
+        numero = _telefono_whatsapp(contacto["telefono"])
+        if not numero:
+            return jsonify(error="WhatsApp no está disponible para esta publicación."), 404
+        texto = urlencode({"text": _mensaje_contacto(contacto["colonia"])})
+        respuesta = redirect(f"https://wa.me/{numero}?{texto}")
+    else:
+        respuesta = jsonify(telefono=contacto["telefono"])
     respuesta.cache_control.no_store = True
     return respuesta
 
@@ -971,13 +1063,8 @@ def crear_consulta(id_publicacion: int):
             destinatario = (contacto["correo"] or "").strip()
             if destinatario and destinatario.casefold() == consulta["correo"].casefold():
                 return jsonify(error="No puedes contactarte desde tu propia publicación."), 403
-            if "id_usuario" in session:
-                cursor.execute(
-                    "SELECT 1 FROM publicaciones_usuario WHERE id_publicacion = %s AND id_usuario = %s LIMIT 1",
-                    (id_publicacion, session["id_usuario"]),
-                )
-                if cursor.fetchone():
-                    return jsonify(error="No puedes contactarte desde tu propia publicación."), 403
+            if _es_dueno_publicacion(cursor, id_publicacion):
+                return jsonify(error="No puedes contactarte desde tu propia publicación."), 403
 
             cursor.execute(
                 """INSERT INTO consultas (id_publicacion, nombre, correo, telefono, mensaje)
@@ -990,8 +1077,25 @@ def crear_consulta(id_publicacion: int):
         app.logger.exception("Error al guardar una consulta")
         return jsonify(error="No fue posible guardar la consulta."), 503
 
-    enviado = enviar_consulta(destinatario, id_publicacion, consulta)
+    try:
+        enviado = enviar_correo_consulta({**consulta, "id": id_consulta, "id_publicacion": id_publicacion}, contacto)
+    except Exception as error:
+        app.logger.warning("Falló el correo de la consulta %s (%s)", id_consulta, type(error).__name__)
+        enviado = False
     return jsonify(id=id_consulta, estatus="nuevo", correo_enviado=enviado), 201
+
+
+@app.get("/terminos-de-uso", defaults={"documento": "terminos_de_uso"}, endpoint="terminos_de_uso")
+@app.get("/politica-de-privacidad", defaults={"documento": "politica_de_privacidad"}, endpoint="politica_de_privacidad")
+def documento_legal(documento: str):
+    favoritos_ids = set()
+    if session.get("id_tipo_usuario") == ROL_CLIENTE and "id_usuario" in session:
+        try:
+            with get_connection() as conn, conn.cursor(dictionary=True) as cursor:
+                favoritos_ids = _favoritos_activos(cursor)
+        except mysql.connector.Error:
+            app.logger.exception("Error al cargar el contador de favoritos")
+    return render_template(f"{documento}.html", favoritos_ids=favoritos_ids)
 
 
 # ─────────────────────────────────────────────
@@ -1047,7 +1151,7 @@ def login_post():
         session["id_tipo_usuario"] = usuario["id_tipo_usuario"]
 
         flash(f"¡Bienvenido/a de vuelta, {usuario['nombres']}!", "success")
-        return redirect(url_for("inicio"))
+        return redirect(_get_safe_redirect_url("inicio"))
 
     except mysql.connector.Error:
         app.logger.exception("Error al iniciar sesión")

@@ -211,7 +211,7 @@
                         <div class="catalog-map-preview-content">
                             <strong id="precioVistaPreviaMapa"></strong>
                             <p id="coloniaVistaPreviaMapa"></p>
-                            <a id="enlaceVistaPreviaMapa" class="catalog-reset" href="#listaAlojamientos">Ver detalle</a>
+                            <a id="enlaceVistaPreviaMapa" class="catalog-reset">Ver detalle</a>
                         </div>
                     </div>
                 {% else %}
@@ -239,6 +239,7 @@
                 integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
         <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"
                 integrity="sha256-Hk4dIpcqOSb0hZjgyvFOP+cEmDXUKKNE/tT542ZbNQg=" crossorigin="anonymous" defer></script>
+        <script src="{{ url_for('static', filename='js/mapa-postal.js') }}" defer></script>
         <script src="{{ url_for('static', filename='js/mapa-catalogo.js') }}" defer></script>
     {% endif %}
 </body>

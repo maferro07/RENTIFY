@@ -28,9 +28,8 @@ function prepararMapaCatalogo() {
     let centrosCargados = false;
     const pines = [];
 
-    function mostrarListaYDetalle(tarjeta, abrirDetalle = false) {
-        const enlace = tarjeta.querySelector('.catalog-detail-trigger');
-        if (abrirDetalle && enlace.getAttribute('aria-expanded') !== 'true') enlace.click();
+    function enfocarTarjeta(tarjeta) {
+        const enlace = tarjeta.querySelector('.catalog-detail-link');
         enlace.focus({ preventScroll: true });
         tarjeta.scrollIntoView({ block: 'center', behavior: movimientoReducido.matches ? 'instant' : 'smooth' });
     }
@@ -99,27 +98,24 @@ function prepararMapaCatalogo() {
                 pin.tarjeta.querySelector('.catalog-price').textContent.trim();
             document.getElementById('coloniaVistaPreviaMapa').textContent =
                 'Departamento en ' + pin.tarjeta.dataset.mapaColonia;
-            detalle.href = '#' + pin.tarjeta.id;
+            const enlace = new URL(pin.tarjeta.querySelector('.catalog-detail-link').href);
+            enlace.searchParams.set('vista', 'mapa');
+            detalle.href = enlace.href;
             vistaPrevia.hidden = false;
             invalidarVista();
             detalle.focus({ preventScroll: true });
         } else {
-            mostrarListaYDetalle(pin.tarjeta);
+            enfocarTarjeta(pin.tarjeta);
         }
         resaltar();
     }
 
     async function iniciar() {
         mapa = L.map(lienzoCatalogo, { scrollWheelZoom: false, minZoom: 2 }).setView([20.59, -100.39], 12);
-        mapa.attributionControl.setPrefix(false);
-        const clave = lienzoCatalogo.dataset.geoapifyKey;
-        L.tileLayer('https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=' + encodeURIComponent(clave), {
-            maxZoom: 20,
-            attribution: '<a href="https://www.geoapify.com/">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        }).on('tileerror', () => {
+        agregarMapaBasePostal(mapa, lienzoCatalogo.dataset.geoapifyKey).on('tileerror', () => {
             tilesConError = true;
             informarResultados();
-        }).addTo(mapa);
+        });
 
         grupos = L.markerClusterGroup({
             showCoverageOnHover: false,
@@ -139,12 +135,8 @@ function prepararMapaCatalogo() {
             await Promise.all(lote.map(async (codigo) => {
                 try {
                     const ruta = lienzoCatalogo.dataset.centroUrl.replace(/00000$/, codigo);
-                    const respuesta = await fetch(ruta, { signal: AbortSignal.timeout(7000) });
-                    if (!respuesta.ok) throw new Error();
-                    const datos = await respuesta.json();
-                    if (Array.isArray(datos.centro) && datos.centro.length === 2 && datos.centro.every(Number.isFinite)) {
-                        centros.set(codigo, datos.centro);
-                    }
+                    const centro = await consultarCentroPostal(ruta);
+                    if (centro) centros.set(codigo, centro);
                 } catch {
                     centrosConError = true;
                 }
@@ -200,11 +192,6 @@ function prepararMapaCatalogo() {
         if (evento.key === 'Escape' && enPantallaCompleta) cambiarVista(false, true);
     });
     fotoPrevia.addEventListener('error', () => { fotoPrevia.hidden = true; });
-    detalle.addEventListener('click', (evento) => {
-        evento.preventDefault();
-        cambiarVista(false);
-        mostrarListaYDetalle(seleccionado.tarjeta, true);
-    });
     lienzoCatalogo.addEventListener('keydown', (evento) => {
         const icono = evento.target.closest('.catalog-map-pin, .catalog-map-cluster');
         if (icono && (evento.key === 'Enter' || evento.key === ' ')) {

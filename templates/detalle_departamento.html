@@ -1,0 +1,257 @@
+{% from '_iconos_catalogo.html' import icono %}
+{% set titulo = ('Departamento en ' ~ pub.colonia if pub.colonia else (pub.titulo or 'Departamento')) if pub else aviso %}
+{% set hay_mapa = pub and pub.codigo_postal and geoapify_public_api_key %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ titulo }} | RENTIFY</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    {% if hay_mapa %}
+        <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet"
+              integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+    {% endif %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/detalle-departamento.css') }}">
+</head>
+<body class="catalog-page detail-page d-flex flex-column min-vh-100">
+    {% include '_encabezado_catalogo.html' %}
+
+    <main class="catalog-shell detail-main flex-grow-1">
+        <a class="detail-back" href="{{ resultados }}"><span aria-hidden="true">←</span> Volver a resultados</a>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <p class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="status">{{ message }}</p>
+            {% endfor %}
+        {% endwith %}
+
+        {% if pub %}
+            {% set fotos = pub.imagenes|rejectattr('url', 'equalto', imagen_placeholder)|list %}
+            <div class="detail-layout">
+                <div class="detail-gallery" aria-label="Fotos del departamento" role="group">
+                    <div class="detail-photo">
+                        <div class="catalog-photo-placeholder" id="detalleFotoVacia"{% if fotos %} aria-hidden="true"{% endif %}>
+                            {{ icono('casa') }}
+                            <span>Foto del departamento</span>
+                        </div>
+                        {% if fotos %}
+                            <img id="detalleFotoPrincipal" src="{{ fotos[0].url }}" alt="Foto 1 de {{ titulo }}">
+                            {% if fotos|length > 1 %}
+                                <span class="detail-photo-count" id="detalleFotoCuenta" role="status">1 de {{ fotos|length }}</span>
+                            {% endif %}
+                        {% endif %}
+                        {% if session.get('id_tipo_usuario') == 1 %}
+                            {% set favorito = pub.id_publicacion in favoritos_ids %}
+                            <form class="catalog-save" method="POST"
+                                  action="{{ url_for('quitar_favorito' if favorito else 'agregar_favorito', id_publicacion=pub.id_publicacion) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+                                <button class="catalog-heart" type="submit" aria-label="Favorito: {{ titulo }}"
+                                        aria-pressed="{{ 'true' if favorito else 'false' }}">{{ icono('corazon') }}</button>
+                            </form>
+                        {% elif 'id_usuario' not in session %}
+                            <a class="catalog-save catalog-heart" href="{{ url_for('login') }}"
+                               aria-label="Inicia sesión para guardar en favoritos">{{ icono('corazon') }}</a>
+                        {% endif %}
+                    </div>
+                    {% if fotos|length > 1 %}
+                        <div class="detail-thumbnails" role="group" aria-label="Elegir foto">
+                            {% for foto in fotos %}
+                                <button type="button" data-detalle-foto aria-label="Mostrar foto {{ loop.index }} de {{ fotos|length }}"
+                                        aria-controls="detalleFotoPrincipal" aria-pressed="{{ 'true' if loop.first else 'false' }}">
+                                    <img src="{{ foto.url }}" alt="" loading="lazy">
+                                    <span class="detail-thumbnail-fallback" hidden>{{ loop.index }}</span>
+                                </button>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="detail-intro">
+                    <h1>{{ titulo }}</h1>
+                    <p class="detail-location">
+                        {{ icono('ubicacion') }}
+                        <span>
+                            {% if pub.colonia %}{{ pub.colonia }} · {% endif %}
+                            {% if pub.codigo_postal %}CP {{ pub.codigo_postal }}, {% endif %}Querétaro, México
+                        </span>
+                    </p>
+                    <dl class="detail-specs" aria-label="Datos del departamento">
+                        {% for dato, etiqueta, simbolo in [
+                            (pub.recamaras, 'Recámaras', 'recamaras'),
+                            (pub.banos, 'Baños', 'banos'),
+                            (pub.superficie_construida, 'Superficie construida', 'superficie'),
+                            (pub.estacionamientos, 'Cajones de estacionamiento', 'estacionamiento')] %}
+                            <div>
+                                {{ icono(simbolo) }}
+                                <dt>{{ etiqueta }}</dt>
+                                <dd>
+                                    {% if dato is not none %}
+                                        {{ '{:,.2f}'.format(dato).rstrip('0').rstrip('.') }}{{ ' m²' if simbolo == 'superficie' else '' }}
+                                    {% else %}
+                                        <span aria-hidden="true">—</span><span class="visually-hidden">Sin registrar</span>
+                                    {% endif %}
+                                </dd>
+                            </div>
+                        {% endfor %}
+                    </dl>
+                </div>
+
+                <aside class="detail-sidebar" aria-label="Precio y contacto">
+                    <p class="catalog-price detail-panel detail-price">
+                        {% if pub.precio is not none %}
+                            <strong>${{ '{:,.2f}'.format(pub.precio) }}</strong> <span>MXN / mes</span>
+                        {% else %}
+                            <strong>Precio sin registrar</strong>
+                        {% endif %}
+                    </p>
+                    <section class="detail-panel" aria-labelledby="detalleContactoTitulo">
+                        <h2 id="detalleContactoTitulo">Contacta al arrendador</h2>
+                        {% if pub.arrendador %}
+                            <div class="detail-landlord">
+                                <span class="detail-initial" aria-hidden="true">{{ pub.arrendador[0]|upper }}</span>
+                                <p><span>Publicado por</span><strong>{{ pub.arrendador }}</strong></p>
+                            </div>
+                        {% endif %}
+                        {% if propio %}
+                            <p class="detail-contact-note mb-0">Esta es tu publicación.</p>
+                        {% else %}
+                            <form id="formContactoDetalle" class="detail-contact-fields" method="POST" novalidate
+                                  action="{{ url_for('crear_consulta', id_publicacion=pub.id_publicacion) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <fieldset class="detail-contact-fields" id="camposContactoDetalle">
+                                    <legend class="visually-hidden">Datos de contacto</legend>
+                                    <div>
+                                        <label for="detalleNombre">Nombre</label>
+                                        <input class="form-control" type="text" id="detalleNombre" name="nombre" placeholder="Tu nombre"
+                                               value="{{ visitante.nombre or '' }}" autocomplete="name" maxlength="100" required
+                                               aria-describedby="detalleErrorNombre">
+                                        <p id="detalleErrorNombre" class="detail-field-error" hidden></p>
+                                    </div>
+                                    <div>
+                                        <label for="detalleCorreo">Correo electrónico</label>
+                                        <input class="form-control" type="email" id="detalleCorreo" name="correo"
+                                               value="{{ visitante.correo or '' }}" placeholder="tucorreo@ejemplo.com"
+                                               autocomplete="email" maxlength="254" required aria-describedby="detalleErrorCorreo">
+                                        <p id="detalleErrorCorreo" class="detail-field-error" hidden></p>
+                                    </div>
+                                    <div class="detail-phone">
+                                        <div>
+                                            <label for="detallePais">País</label>
+                                            <select class="form-select" id="detallePais" name="pais" autocomplete="tel-country-code">
+                                                <option value="52">México +52</option>
+                                                <option value="1">EE. UU. / Canadá +1</option>
+                                                <option value="57">Colombia +57</option>
+                                                <option value="34">España +34</option>
+                                                <option value="">Otro (+código)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label for="detalleTelefono">Teléfono (opcional)</label>
+                                            <input class="form-control" type="tel" id="detalleTelefono" name="telefono"
+                                                   placeholder="442 000 0000" autocomplete="tel-national" maxlength="30"
+                                                   aria-describedby="detalleErrorTelefono">
+                                            <p id="detalleErrorTelefono" class="detail-field-error" hidden></p>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label for="detalleMensaje">Mensaje</label>
+                                        <textarea class="form-control" id="detalleMensaje" name="mensaje" rows="4" maxlength="1000"
+                                                  required aria-describedby="detalleErrorMensaje">{{ mensaje_inicial }}</textarea>
+                                        <p id="detalleErrorMensaje" class="detail-field-error" hidden></p>
+                                    </div>
+                                    <button type="submit" class="detail-send">Enviar mensaje</button>
+                                </fieldset>
+                                <p id="detalleContactoEstado" class="detail-contact-status" role="status" tabindex="-1"></p>
+                                <p id="detalleContactoError" class="detail-contact-error" role="alert"></p>
+                            </form>
+                        {% endif %}
+                        {% if tiene_telefono and not propio %}
+                            <div class="detail-contact-actions">
+                                <button type="button" id="detalleVerTelefono"
+                                        data-url="{{ url_for('telefono_arrendador', id_publicacion=pub.id_publicacion) }}">Ver teléfono</button>
+                                {% if 'id_usuario' in session %}
+                                    <a class="detail-whatsapp" target="_blank" rel="noopener noreferrer"
+                                       href="{{ url_for('telefono_arrendador', id_publicacion=pub.id_publicacion, canal='whatsapp') }}"
+                                       aria-label="WhatsApp (abre en una pestaña nueva)">WhatsApp</a>
+                                {% else %}
+                                    <button type="button" class="detail-whatsapp" id="detalleWhatsApp">WhatsApp</button>
+                                {% endif %}
+                            </div>
+                            <p id="detalleEstadoTelefono" class="detail-contact-status" role="status"></p>
+                            <p id="detalleLoginTelefono" class="detail-contact-note mb-0" hidden>
+                                <a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">Inicia sesión</a>
+                                para ver el teléfono o abrir WhatsApp.
+                            </p>
+                        {% endif %}
+                        {% if not propio %}
+                            <p class="detail-contact-note detail-contact-legal mb-0">Al enviar aceptas los
+                                <a href="{{ url_for('terminos_de_uso') }}" target="_blank" rel="noopener noreferrer">Términos de uso</a> y la
+                                <a href="{{ url_for('politica_de_privacidad') }}" target="_blank" rel="noopener noreferrer">Política de Privacidad</a>.
+                            </p>
+                        {% endif %}
+                    </section>
+                </aside>
+
+                <div class="detail-sections">
+                    <section>
+                        <h2>Descripción</h2>
+                        <p class="detail-description">{{ pub.descripcion or 'Sin descripción registrada.' }}</p>
+                    </section>
+                    <section>
+                        <h2>Características</h2>
+                        {% if pub.caracteristicas %}
+                            <ul class="detail-features">
+                                {% for car in pub.caracteristicas %}
+                                    <li>{{ icono('si' if car.estado == 'Sí' else 'no', 'detail-feature-yes' if car.estado == 'Sí' else '') }}
+                                        <span>{{ car.nombre }}: {{ car.estado }}</span>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p>Sin características registradas.</p>
+                        {% endif %}
+                    </section>
+                    <section aria-labelledby="detalleUbicacionTitulo">
+                        <h2 id="detalleUbicacionTitulo">Ubicación</h2>
+                        {% if pub.codigo_postal %}
+                            <p>Ubicación aproximada por código postal {{ pub.codigo_postal }}.</p>
+                        {% else %}
+                            <p>Código postal sin registrar.</p>
+                        {% endif %}
+                        {% if hay_mapa %}
+                            <div class="detail-map" id="mapaDetalle" role="region" aria-label="Mapa de ubicación aproximada"
+                                 data-geoapify-key="{{ geoapify_public_api_key }}"
+                                 data-centro-url="{{ url_for('api_centro_postal', codigo=pub.codigo_postal) }}" hidden></div>
+                            <p id="estadoMapaDetalle" class="detail-map-status" role="status">Cargando mapa…</p>
+                        {% else %}
+                            <p class="detail-map-status">Mapa no disponible.</p>
+                        {% endif %}
+                    </section>
+                </div>
+            </div>
+        {% else %}
+            <section class="detail-panel detail-unavailable">
+                {{ icono('casa') }}
+                <h1>{{ aviso }}</h1>
+                <p>Explora otras publicaciones en el catálogo de RENTIFY.</p>
+                <a class="catalog-secondary" href="{{ resultados }}">Ver departamentos</a>
+            </section>
+        {% endif %}
+    </main>
+
+    <footer class="text-center mt-auto py-4">© 2026 RENTIFY · Encuentra tu próximo departamento</footer>
+    <script src="{{ url_for('static', filename='js/catalogo.js') }}" defer></script>
+    {% if hay_mapa %}
+        <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+                integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+        <script src="{{ url_for('static', filename='js/mapa-postal.js') }}" defer></script>
+    {% endif %}
+    {% if pub %}
+        <script src="{{ url_for('static', filename='js/detalle-departamento.js') }}" defer></script>
+        <script src="{{ url_for('static', filename='js/contacto-departamento.js') }}" defer></script>
+    {% endif %}
+</body>
+</html>

@@ -50,7 +50,7 @@ body {
     padding-inline: clamp(16px, 2.35vw, 32px);
 }
 
-.catalog-page :is(a, button, summary, input, select):focus-visible {
+.catalog-page :is(a, button, summary, input, select, textarea):focus-visible {
     outline: 2px solid #165a9e;
     outline-offset: 3px;
 }
@@ -143,6 +143,7 @@ body {
 }
 
 .catalog-profile summary {
+    min-height: 44px;
     padding: 5px 11px 5px 6px;
     cursor: pointer;
     list-style: none;
@@ -629,12 +630,13 @@ body {
     font-size: 19px;
 }
 
-.catalog-card-main {
+.catalog-card-main,
+.catalog-favorite-card {
     position: relative;
     border-radius: inherit;
 }
 
-.catalog-card-main:has(.catalog-detail-trigger:focus-visible) {
+:is(.catalog-card-main, .catalog-favorite-card):has(.catalog-detail-link:focus-visible) {
     outline: 2px solid #165a9e;
     outline-offset: 3px;
 }
@@ -672,8 +674,7 @@ body {
     background: #e8ecf0;
 }
 
-.catalog-card-body,
-.catalog-card-detail {
+.catalog-card-body {
     padding: 15px 16px 18px;
     overflow-wrap: anywhere;
 }
@@ -704,15 +705,26 @@ body {
     font-weight: 700;
 }
 
-.catalog-detail-trigger {
+.catalog-detail-link {
     color: inherit;
-    font: inherit;
-    border: 0;
-    background: transparent;
-    text-align: left;
+    text-decoration: none;
 }
 
-.catalog-detail-trigger::after {
+.catalog-detail-link:hover {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.catalog-favorite-card form {
+    position: relative;
+    z-index: 2;
+}
+
+.catalog-favorite-card form button {
+    min-height: 44px;
+}
+
+.catalog-detail-link::after {
     position: absolute;
     inset: 0;
     z-index: 1;
@@ -792,20 +804,6 @@ body {
 
 .catalog-heart[aria-pressed="true"] .catalog-icon {
     fill: currentColor;
-}
-
-.catalog-card-detail {
-    border-top: 1px solid var(--catalog-border);
-}
-
-.catalog-card-detail h3 {
-    font-size: 16px;
-    font-weight: 700;
-}
-
-.catalog-card-detail p,
-.catalog-card-detail ul {
-    margin-bottom: 8px;
 }
 
 .catalog-page footer {

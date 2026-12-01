@@ -8,7 +8,7 @@ document.querySelectorAll('[data-foto-catalogo]').forEach((imagen) => {
 });
 
 const ordenCatalogo = document.getElementById('buscar-orden');
-ordenCatalogo.addEventListener('change', () => ordenCatalogo.form.requestSubmit());
+ordenCatalogo?.addEventListener('change', () => ordenCatalogo.form.requestSubmit());
 
 const perfilCatalogo = document.getElementById('perfilCatalogo');
 if (perfilCatalogo) {

@@ -25,11 +25,12 @@ SECRET_KEY = os.getenv("SECRET_KEY", "").strip() or "dev-local-rentify-cambia-en
 GEOAPIFY_PUBLIC_API_KEY = os.getenv("GEOAPIFY_PUBLIC_API_KEY", "").strip()
 GEOAPIFY_SERVER_API_KEY = os.getenv("GEOAPIFY_SERVER_API_KEY", "").strip()
 
-SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
-SMTP_PORT = _get_int_env("SMTP_PORT", 587)
-SMTP_USER = os.getenv("SMTP_USER", "").strip()
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
-SMTP_FROM = os.getenv("SMTP_FROM", "").strip()
+MAIL_ENABLED = os.getenv("MAIL_ENABLED", "false").strip().lower() == "true"
+MAIL_SERVER = os.getenv("MAIL_SERVER", "").strip()
+MAIL_PORT = _get_int_env("MAIL_PORT", 587)
+MAIL_USERNAME = os.getenv("MAIL_USERNAME", "").strip()
+MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")
+MAIL_FROM = os.getenv("MAIL_FROM", "").strip()
 
 UPLOAD_SUBDIR = "uploads/inmuebles"
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads", "inmuebles")
