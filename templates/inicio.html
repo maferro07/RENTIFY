@@ -1,3 +1,4 @@
+{% from '_iconos_catalogo.html' import icono %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -10,12 +11,12 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
 </head>
 
-<body class="d-flex flex-column min-vh-100">
+<body class="catalog-page d-flex flex-column min-vh-100">
 
     <!-- NAVEGACIÓN -->
-    {% include '_navbar.html' %}
+    {% include '_encabezado_catalogo.html' %}
 
-    <main class="container mt-4 flex-grow-1">
+    <main class="catalog-shell catalog-main flex-grow-1">
 
         <!-- MENSAJES -->
         {% with messages = get_flashed_messages(with_categories=true) %}
@@ -23,58 +24,19 @@
                 {% for category, message in messages %}
                     <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show mb-4" role="alert">
                         {{ message }}
-                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar aviso"></button>
                     </div>
                 {% endfor %}
             {% endif %}
         {% endwith %}
 
-        <!-- TÍTULO -->
-        <section>
-            {% if modo_preferencias %}
-                <h2 class="section-title">
-                    Según tus preferencias
-                </h2>
-                <p class="mb-2">
-                    Departamentos activos que cumplen <strong>todas</strong> tus características elegidas:
-                </p>
-                <div class="property-quick-info mb-2">
-                    {% for pref in preferencias %}
-                        <span>{{ pref.tipo }}</span>
-                    {% endfor %}
-                </div>
-                <p class="mb-0">
-                    <a href="{{ url_for('cuenta') }}#mis-preferencias">Editar mis preferencias</a>
-                    ·
-                    <a href="{{ url_for('inicio', todos=1, **parametros_busqueda) }}">Ver catálogo general</a>
-                </p>
-            {% else %}
-                <h2 class="section-title">
-                    Departamentos para descubrir
-                </h2>
-                <p>Encuentra departamentos en renta en Querétaro.</p>
-                {% if ver_todos and preferencias %}
-                    <p class="mb-0">
-                        <a href="{{ url_for('inicio', **parametros_busqueda) }}">Ver según mis preferencias</a>
-                    </p>
-                {% endif %}
-            {% endif %}
+        <section class="catalog-intro" aria-labelledby="tituloCatalogo">
+            <h1 id="tituloCatalogo">Departamentos para descubrir</h1>
+            <p>Encuentra departamentos en renta en Querétaro.</p>
         </section>
 
-        <!-- CATEGORÍA -->
-        <section class="categories">
-            <div class="category active">
-                <span>▣</span>
-                <p>Departamentos</p>
-            </div>
-        </section>
-
-        <!-- BUSCADOR FUNCIONAL -->
-        <section class="mt-4">
+        <section aria-label="Búsqueda de departamentos">
             <form method="GET" action="{{ url_for('inicio') }}" class="catalog-search" novalidate>
-                {% if ver_todos %}
-                    <input type="hidden" name="todos" value="1">
-                {% endif %}
                 <div class="search-container">
                     <div class="search-field search-location">
                         <div class="search-location-fields">
@@ -126,13 +88,33 @@
                             placeholder="Sin máximo">
                     </div>
 
-                    <div class="search-actions">
-                        <button type="submit" class="search-button">Buscar</button>
-                        <button type="button" class="search-filter-button" data-bs-toggle="collapse"
+                    <button type="submit" class="search-button">{{ icono('buscar') }} Buscar</button>
+                </div>
+
+                <div class="catalog-toolbar">
+                    <div class="catalog-toolbar-actions">
+                        <p id="resultadosCatalogo">
+                            {{ publicaciones|length }} {{ 'departamento' if publicaciones|length == 1 else 'departamentos' }} en Querétaro
+                        </p>
+                        <button type="button" class="catalog-secondary" data-bs-toggle="collapse"
                                 data-bs-target="#filtrosAvanzados" aria-controls="filtrosAvanzados"
                                 aria-expanded="{{ 'true' if filtros_abiertos else 'false' }}">
-                            Filtros
+                            {{ icono('filtros') }} Filtros
                         </button>
+                        {% if hay_filtros %}
+                            <a href="{{ url_for('inicio') }}" class="catalog-reset">Limpiar filtros</a>
+                        {% endif %}
+                    </div>
+                    <div class="catalog-order">
+                        <label for="buscar-orden">Ordenar por</label>
+                        <select class="form-select" id="buscar-orden" name="orden">
+                            {% for clave, (etiqueta, _) in ordenes.items() if clave != 'superficie_desc' %}
+                                <option value="{{ clave }}" {{ 'selected' if filtros.orden == clave }}>{{ etiqueta }}</option>
+                            {% endfor %}
+                            {% if filtros.orden == 'superficie_desc' %}
+                                <option value="superficie_desc" selected hidden>{{ ordenes.superficie_desc[0] }}</option>
+                            {% endif %}
+                        </select>
                     </div>
                 </div>
 
@@ -149,21 +131,13 @@
                                            value="{{ detalles_raw[campo] }}" placeholder="Sin mínimo">
                                 </div>
                             {% endfor %}
-                            <div class="col-12 col-sm-6 col-lg-4">
-                                <label class="form-label" for="buscar-orden">Ordenar por</label>
-                                <select class="form-select" id="buscar-orden" name="orden">
-                                    {% for clave, (etiqueta, _) in ordenes.items() %}
-                                        <option value="{{ clave }}" {{ 'selected' if filtros.orden == clave }}>{{ etiqueta }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
                         </div>
                         {% if tipos_interes %}
                             <fieldset class="mt-3">
                                 <legend class="form-label">Amenidades</legend>
                                 <div class="d-flex flex-wrap gap-3">
                                     {% for tipo in tipos_interes %}
-                                        <div class="form-check">
+                                        <div class="form-check catalog-amenity-option">
                                             <input class="form-check-input" type="checkbox" name="amenidad"
                                                    id="buscar-amenidad-{{ tipo.id_tipo_interes }}" value="{{ tipo.id_tipo_interes }}"
                                                    {{ 'checked' if tipo.id_tipo_interes in filtros.amenidad }}>
@@ -177,151 +151,33 @@
                     </section>
                 </div>
             </form>
-
-            {% if hay_filtros %}
-                <div class="text-center mb-3">
-                    <a href="{{ url_for('inicio', todos=1 if ver_todos else None) }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
-                        Limpiar filtros
-                    </a>
-                </div>
-            {% endif %}
         </section>
 
-        <!-- DEPARTAMENTOS PUBLICADOS -->
-        <section class="mt-4 mb-5">
-
-            {% if publicaciones %}
-                <div class="row g-4" id="listaAlojamientos">
-                    {% for pub in publicaciones %}
-                        <div class="col-12 col-md-6 col-lg-4">
-                            <article class="property-card h-100">
-                                <img
-                                    src="{{ pub.imagen_url }}"
-                                    alt="{{ pub.titulo or (pub.tipo_inmueble ~ ' en ' ~ pub.colonia) }}">
-
-                                <div class="property-info">
-                                    <h5>{{ pub.titulo or (pub.tipo_inmueble ~ ' en ' ~ pub.colonia) }}</h5>
-                                    <p>{{ pub.colonia }}, CP {{ pub.codigo_postal }}, Querétaro, México</p>
-
-                                    {% if pub.precio is not none %}
-                                        <strong>${{ "{:,.2f}".format(pub.precio) }} MXN <span>mensuales</span></strong>
-                                    {% else %}
-                                        <strong>Precio sin registrar</strong>
-                                    {% endif %}
-
-                                    <div class="property-quick-info">
-                                        <span>{{ pub.tipo_inmueble }}</span>
-                                        <span>CP {{ pub.codigo_postal }}</span>
-                                        {% if pub.recamaras is not none %}<span>{{ pub.recamaras }} {{ 'recámara' if pub.recamaras == 1 else 'recámaras' }}</span>{% endif %}
-                                        {% if pub.banos is not none %}<span>{{ '%g'|format(pub.banos) }} {{ 'baño' if pub.banos == 1 else 'baños' }}</span>{% endif %}
-                                        {% if pub.estacionamientos is not none %}<span>{{ pub.estacionamientos }} {{ 'cajón' if pub.estacionamientos == 1 else 'cajones' }}</span>{% endif %}
-                                        {% if pub.superficie_construida is not none %}<span>{{ ('%.2f'|format(pub.superficie_construida)).rstrip('0').rstrip('.') }} m² construidos</span>{% endif %}
-                                        {% for car in pub.caracteristicas_si[:3] %}
-                                            <span>{{ car }}</span>
-                                        {% endfor %}
-                                    </div>
-
-                                    <div class="d-grid gap-2 mt-3">
-                                        <button
-                                            class="btn btn-outline-dark w-100"
-                                            type="button"
-                                            data-bs-toggle="collapse"
-                                            data-bs-target="#caracteristicas{{ pub.id_publicacion }}"
-                                            aria-expanded="false">
-                                            Ver detalles y características
-                                        </button>
-
-                                        {% if session.get("id_tipo_usuario") == 1 %}
-                                            {% if pub.id_publicacion in favoritos_ids %}
-                                                <form method="POST" action="{{ url_for('quitar_favorito', id_publicacion=pub.id_publicacion) }}">
-                                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                                    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
-                                                    <button type="submit" class="btn btn-outline-danger w-100">
-                                                        ♥ En favoritos · Quitar
-                                                    </button>
-                                                </form>
-                                            {% else %}
-                                                <form method="POST" action="{{ url_for('agregar_favorito', id_publicacion=pub.id_publicacion) }}">
-                                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                                    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
-                                                    <button type="submit" class="btn btn-dark w-100">
-                                                        ♡ Guardar en favoritos
-                                                    </button>
-                                                </form>
-                                            {% endif %}
-                                        {% elif "id_usuario" not in session %}
-                                            <a href="{{ url_for('login') }}" class="btn btn-outline-secondary w-100">
-                                                ♡ Guardar en favoritos
-                                            </a>
-                                        {% endif %}
-                                    </div>
-
-                                    <div class="collapse mt-3" id="caracteristicas{{ pub.id_publicacion }}">
-                                        <h6>Descripción</h6>
-                                        <p>{{ pub.descripcion or 'Sin descripción registrada.' }}</p>
-
-                                        <p><strong>Ubicación:</strong> {{ pub.colonia }}, CP {{ pub.codigo_postal }}</p>
-                                        {% if pub.coordenadas %}
-                                            <p><strong>Coordenadas:</strong> {{ pub.coordenadas }}</p>
-                                        {% endif %}
-
-                                        <hr>
-                                        <h6>Características</h6>
-                                        {% if pub.caracteristicas %}
-                                            {% for car in pub.caracteristicas %}
-                                                <p><strong>{{ car.nombre }}:</strong> {{ car.estado }}</p>
-                                            {% endfor %}
-                                        {% else %}
-                                            <p class="text-muted">Sin características registradas.</p>
-                                        {% endif %}
-                                    </div>
-                                </div>
-                            </article>
-                        </div>
-                    {% endfor %}
-                </div>
-            {% else %}
-                <div class="text-center py-5 border rounded-4 bg-light">
-                    {% if modo_preferencias %}
-                        <h5 class="fw-bold mb-2">
-                            {% if hay_filtros %}
-                                Ningún departamento cumple tus preferencias con esos filtros
-                            {% else %}
-                                Por ahora ningún departamento cumple todas tus preferencias
+        <div class="catalog-layout">
+            <section aria-labelledby="resultadosCatalogo">
+                {% if publicaciones %}
+                    <div class="catalog-grid" id="listaAlojamientos">
+                        {% for pub in publicaciones %}
+                            {% include '_tarjeta_catalogo.html' %}
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="catalog-empty">
+                        {% if hay_filtros %}
+                            <h2>No se encontraron departamentos con esos filtros</h2>
+                            <p>Prueba ajustando los filtros de búsqueda.</p>
+                            <a href="{{ url_for('inicio') }}" class="catalog-secondary">Ver todos los departamentos</a>
+                        {% else %}
+                            <h2>Aún no hay departamentos publicados</h2>
+                            {% if session.get('id_tipo_usuario') == 2 %}
+                                <a href="{{ url_for('publicar') }}" class="catalog-secondary">Publicar departamento</a>
                             {% endif %}
-                        </h5>
-                        <p class="text-muted mb-3">
-                            Buscamos departamentos activos con: {{ preferencias | map(attribute='tipo') | join(', ') }}.
-                            Prueba quitar alguna preferencia o revisa el catálogo general.
-                        </p>
-                        <div class="d-flex justify-content-center flex-wrap gap-2">
-                            <a href="{{ url_for('inicio', todos=1, **parametros_busqueda) }}" class="btn btn-dark rounded-pill px-4">
-                                Ver catálogo general
-                            </a>
-                            <a href="{{ url_for('cuenta') }}#mis-preferencias" class="btn btn-outline-dark rounded-pill px-4">
-                                Editar mis preferencias
-                            </a>
-                        </div>
-                    {% elif hay_filtros %}
-                        <h5 class="fw-bold mb-2">No se encontraron departamentos con esos filtros</h5>
-                        <p class="text-muted mb-3">Prueba ajustando los filtros de búsqueda.</p>
-                        <a href="{{ url_for('inicio', todos=1 if ver_todos else None) }}" class="btn btn-dark rounded-pill px-4">
-                            Ver todos los departamentos
-                        </a>
-                    {% else %}
-                        <h5 class="fw-bold mb-2">Aún no hay departamentos publicados</h5>
-                        <p class="text-muted mb-3">Cuando un vendedor publique un departamento aparecerá aquí.</p>
-                        {% if session.get("id_tipo_usuario") == 2 %}
-                            <a href="{{ url_for('publicar') }}" class="btn btn-dark rounded-pill px-4">
-                                Publicar primer departamento
-                            </a>
                         {% endif %}
-                    {% endif %}
-                </div>
-            {% endif %}
-
-        </section>
-
+                    </div>
+                {% endif %}
+            </section>
+            <div class="catalog-map-space" aria-hidden="true"></div>
+        </div>
     </main>
 
     <!-- PIE DE PÁGINA -->
@@ -332,5 +188,6 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ url_for('static', filename='js/buscar-colonias.js') }}" defer></script>
 
+    <script src="{{ url_for('static', filename='js/catalogo.js') }}" defer></script>
 </body>
 </html>

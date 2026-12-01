@@ -1,0 +1,41 @@
+<header class="catalog-header">
+    <nav class="catalog-shell catalog-nav" aria-label="Navegación principal">
+        <a class="catalog-brand" href="{{ url_for('inicio') }}">RENTIFY</a>
+        <div class="catalog-nav-actions">
+            {% if 'id_usuario' in session %}
+                {% if session.get('id_tipo_usuario') == 1 %}
+                    {% set guardados = favoritos_ids|length %}
+                    <a class="catalog-favorites-link" href="{{ url_for('mis_favoritos') }}"
+                       aria-label="Favoritos ({{ guardados }})">
+                        {{ icono('corazon') }} <span>Favoritos</span>
+                        <span class="catalog-count" aria-hidden="true">{{ guardados }}</span>
+                    </a>
+                {% endif %}
+                {% set perfil = session.get('nombres') or 'Mi cuenta' %}
+                <details class="catalog-profile" id="perfilCatalogo">
+                    <summary>
+                        <span class="catalog-avatar" aria-hidden="true">
+                            {%- for palabra in perfil.split()[:2] -%}{{ palabra[0]|upper }}{%- endfor -%}
+                        </span>
+                        <span class="catalog-profile-name">{{ perfil }}</span>
+                        {{ icono('flecha') }}
+                    </summary>
+                    <div class="catalog-profile-links">
+                        <a href="{{ url_for('cuenta') }}">Mi cuenta</a>
+                        {% if session.get('id_tipo_usuario') == 2 %}
+                            <a href="{{ url_for('publicar') }}">Publica tu departamento</a>
+                            <a href="{{ url_for('mis_publicaciones') }}">Mis publicaciones</a>
+                        {% endif %}
+                        <form action="{{ url_for('logout') }}" method="POST">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit">Cerrar sesión</button>
+                        </form>
+                    </div>
+                </details>
+            {% else %}
+                <a class="catalog-publish-link" href="{{ url_for('publicar') }}">Publica tu departamento</a>
+                <a class="catalog-secondary" href="{{ url_for('login') }}">Iniciar sesión</a>
+            {% endif %}
+        </div>
+    </nav>
+</header>

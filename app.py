@@ -50,8 +50,8 @@ DETALLES_INMUEBLE = {
 }
 ORDENES_CATALOGO = {
     "recientes": ("Más recientes", "p.id_publicacion DESC"),
-    "precio_asc": ("Menor precio", "i.precio IS NULL, i.precio ASC, p.id_publicacion DESC"),
-    "precio_desc": ("Mayor precio", "i.precio DESC, p.id_publicacion DESC"),
+    "precio_asc": ("Precio de menor a mayor", "i.precio IS NULL, i.precio ASC, p.id_publicacion DESC"),
+    "precio_desc": ("Precio de mayor a menor", "i.precio DESC, p.id_publicacion DESC"),
     "superficie_desc": ("Mayor superficie", "i.superficie_construida DESC, p.id_publicacion DESC"),
 }
 MOTIVOS_BAJA = {
@@ -598,7 +598,6 @@ def inicio():
     precio_min_raw = request.args.get("precio_min", "").strip()
     precio_max_raw = request.args.get("precio_max", "").strip()
 
-    ver_todos = request.args.get("todos", "").strip() == "1"
     orden = request.args.get("orden", "")
     if orden not in ORDENES_CATALOGO:
         orden = "recientes"
@@ -626,7 +625,6 @@ def inicio():
     colonias = []
     publicaciones = []
     favoritos_ids: set[int] = set()
-    preferencias: list[dict] = []
     tipos_interes = []
     amenidades = []
     es_cliente = session.get("id_tipo_usuario") == ROL_CLIENTE and "id_usuario" in session
@@ -649,9 +647,6 @@ def inicio():
             tipo["id_tipo_interes"] for tipo in tipos_interes
             if str(tipo["id_tipo_interes"]) in amenidades_solicitadas
         ]
-        if es_cliente:
-            preferencias = _load_user_preferences(cursor, session["id_usuario"])
-
         query = """
             SELECT
                 p.id_publicacion,
@@ -701,10 +696,7 @@ def inicio():
                 query += f" AND i.{campo} >= %s"
                 params.append(valor)
 
-        ids_amenidades = set(amenidades)
-        if not ver_todos:
-            ids_amenidades.update(pref["id_tipo_interes"] for pref in preferencias)
-        for tipo_id in sorted(ids_amenidades):
+        for tipo_id in amenidades:
             query += """
                 AND EXISTS (
                     SELECT 1
@@ -724,7 +716,9 @@ def inicio():
 
         if es_cliente:
             cursor.execute(
-                "SELECT id_publicacion FROM favoritos WHERE id_usuario = %s",
+                """SELECT f.id_publicacion FROM favoritos f
+                   INNER JOIN publicaciones p ON p.id_publicacion = f.id_publicacion
+                   WHERE f.id_usuario = %s AND p.activa = 1""",
                 (session["id_usuario"],),
             )
             favoritos_ids = {row["id_publicacion"] for row in cursor.fetchall()}
@@ -760,17 +754,14 @@ def inicio():
         publicaciones=publicaciones,
         colonias=colonias,
         favoritos_ids=favoritos_ids,
+        imagen_catalogo_placeholder=url_for("static", filename=DEFAULT_IMAGE_REL),
         filtros=filtros,
-        parametros_busqueda=parametros_busqueda,
         detalles_raw=detalles_raw,
         campos_detalle=DETALLES_INMUEBLE,
         tipos_interes=tipos_interes,
         ordenes=ORDENES_CATALOGO,
         hay_filtros=bool(parametros_busqueda),
-        filtros_abiertos=bool(detalles_activos or errores_detalles or amenidades or orden != "recientes"),
-        preferencias=preferencias,
-        modo_preferencias=bool(preferencias) and not ver_todos,
-        ver_todos=ver_todos,
+        filtros_abiertos=bool(detalles_activos or errores_detalles or amenidades),
     )
 
 
