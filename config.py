@@ -25,6 +25,12 @@ SECRET_KEY = os.getenv("SECRET_KEY", "").strip() or "dev-local-rentify-cambia-en
 GEOAPIFY_PUBLIC_API_KEY = os.getenv("GEOAPIFY_PUBLIC_API_KEY", "").strip()
 GEOAPIFY_SERVER_API_KEY = os.getenv("GEOAPIFY_SERVER_API_KEY", "").strip()
 
+SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+SMTP_PORT = _get_int_env("SMTP_PORT", 587)
+SMTP_USER = os.getenv("SMTP_USER", "").strip()
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_FROM = os.getenv("SMTP_FROM", "").strip()
+
 UPLOAD_SUBDIR = "uploads/inmuebles"
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads", "inmuebles")
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
