@@ -23,6 +23,7 @@ DB_NAME = os.getenv("DB_NAME", "viviendas_proyecto").strip() or "viviendas_proye
 
 SECRET_KEY = os.getenv("SECRET_KEY", "").strip() or "dev-local-rentify-cambia-en-env"
 GEOAPIFY_PUBLIC_API_KEY = os.getenv("GEOAPIFY_PUBLIC_API_KEY", "").strip()
+GEOAPIFY_SERVER_API_KEY = os.getenv("GEOAPIFY_SERVER_API_KEY", "").strip()
 
 UPLOAD_SUBDIR = "uploads/inmuebles"
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads", "inmuebles")
