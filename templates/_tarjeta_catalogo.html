@@ -68,7 +68,6 @@
         <div class="catalog-card-detail">
             {% if pub.titulo and pub.titulo != titulo %}<h3>{{ pub.titulo }}</h3>{% endif %}
             <p>{{ pub.descripcion or 'Sin descripción registrada.' }}</p>
-            {% if pub.coordenadas %}<p><strong>Coordenadas:</strong> {{ pub.coordenadas }}</p>{% endif %}
             {% if pub.estacionamientos is not none %}
                 <p><strong>Cajones de estacionamiento:</strong> {{ pub.estacionamientos }}</p>
             {% endif %}
