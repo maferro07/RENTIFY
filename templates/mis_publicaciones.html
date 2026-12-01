@@ -38,35 +38,43 @@
             {% endif %}
         {% endwith %}
 
+        <div id="aviso-estatus" role="status"></div>
+
         <!-- LISTADO DE PUBLICACIONES PROPIAS -->
         {% if publicaciones %}
             <div class="row g-4">
                 {% for pub in publicaciones %}
+                    {% set titulo = pub.titulo or ((pub.tipo_inmueble or 'Departamento') ~ ' en ' ~ pub.colonia if pub.colonia else 'Departamento') %}
                     <div class="col-12 col-md-6 col-lg-4">
-                        <article class="property-card h-100 border rounded-4 p-3 d-flex flex-column {{ 'opacity-75 bg-light' if pub.activa != 1 }}">
+                        <article class="property-card h-100 border rounded-4 p-3 d-flex flex-column {{ 'opacity-75 bg-light' if pub.activa != 1 }}"
+                                 data-estatus-url="{{ url_for('cambiar_estatus_publicacion', id_publicacion=pub.id_publicacion) }}"
+                                 data-titulo="{{ titulo }}">
                             <img
                                 src="{{ pub.imagen_url }}"
-                                alt="{{ pub.titulo or (pub.tipo_inmueble ~ ' en ' ~ pub.colonia) }}">
+                                alt="{{ titulo }}">
 
                             <div class="property-info flex-grow-1">
                                 <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                    <h5 class="mb-0">{{ pub.titulo or (pub.tipo_inmueble ~ ' en ' ~ pub.colonia) }}</h5>
-                                    {% if pub.activa == 1 %}
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">
-                                            Publicada
-                                        </span>
-                                    {% else %}
-                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill">
-                                            Dada de baja
-                                        </span>
-                                    {% endif %}
+                                    <h5 class="mb-0">{{ titulo }}</h5>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill"
+                                          data-insignia-publicada {% if pub.activa != 1 %}hidden{% endif %}>Publicada</span>
+                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill"
+                                          data-insignia-baja {% if pub.activa == 1 %}hidden{% endif %}>Dada de baja</span>
                                 </div>
 
-                                <p>{{ pub.colonia }}, CP {{ pub.codigo_postal }}, Querétaro</p>
-                                <strong>${{ "{:,.2f}".format(pub.precio) }} MXN <span>mensuales</span></strong>
+                                {% if pub.colonia and pub.codigo_postal %}
+                                    <p>{{ pub.colonia }}, CP {{ pub.codigo_postal }}, Querétaro</p>
+                                {% else %}
+                                    <p>Ubicación sin registrar</p>
+                                {% endif %}
+                                {% if pub.precio is not none %}
+                                    <strong>${{ "{:,.2f}".format(pub.precio) }} MXN <span>mensuales</span></strong>
+                                {% else %}
+                                    <strong>Precio sin registrar</strong>
+                                {% endif %}
 
                                 <div class="property-quick-info">
-                                    <span>{{ pub.tipo_inmueble }}</span>
+                                    <span>{{ pub.tipo_inmueble or 'Departamento' }}</span>
                                     {% for car in pub.caracteristicas_si[:2] %}
                                         <span>{{ car }}</span>
                                     {% endfor %}
@@ -77,25 +85,28 @@
                                 {% endif %}
                             </div>
 
-                            <div class="mt-3 pt-3 border-top d-flex gap-2">
-                                {% if pub.activa == 1 %}
+                            <div class="mt-3 pt-3 border-top">
+                                <div class="acciones-estatus" data-acciones-publicada {% if pub.activa != 1 %}hidden{% endif %}>
                                     <a href="{{ url_for('editar_publicacion', id_publicacion=pub.id_publicacion) }}"
                                        class="btn btn-outline-dark flex-grow-1">
                                         Editar
                                     </a>
-                                    <button type="button"
-                                            class="btn btn-outline-danger flex-grow-1 btn-abrir-baja"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#modalConfirmarBaja"
-                                            data-action="{{ url_for('eliminar_publicacion', id_publicacion=pub.id_publicacion) }}"
-                                            data-titulo="{{ pub.titulo or (pub.tipo_inmueble ~ ' en ' ~ pub.colonia) }}">
-                                        Dar de baja
+                                    <button type="button" class="btn btn-outline-danger flex-grow-1" data-cambio-estatus="baja">
+                                        Cambiar estatus
                                     </button>
-                                {% else %}
-                                    <span class="small text-muted w-100 text-center py-1">
-                                        Oculta del catálogo público (historial conservado).
-                                    </span>
-                                {% endif %}
+                                </div>
+                                <div data-acciones-baja {% if pub.activa == 1 %}hidden{% endif %}>
+                                    <p class="small text-muted text-center mb-2">
+                                        Oculta del catálogo público (historial conservado)
+                                    </p>
+                                    {% set motivo = motivos_baja.get(pub.motivo_baja) %}
+                                    <p class="small text-muted text-center mb-2" data-motivo-baja {% if not motivo %}hidden{% endif %}>
+                                        {% if motivo %}Motivo: {{ motivo }}{% endif %}
+                                    </p>
+                                    <button type="button" class="btn btn-outline-danger w-100" data-cambio-estatus="reactivar">
+                                        Reactivar
+                                    </button>
+                                </div>
                             </div>
                         </article>
                     </div>
@@ -113,34 +124,65 @@
 
     </main>
 
-    <!-- MODAL DE CONFIRMACIÓN PARA DAR DE BAJA -->
-    <div class="modal fade" id="modalConfirmarBaja" tabindex="-1" aria-labelledby="modalBajaTitulo" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content rounded-4">
-                <div class="modal-header border-0 pb-0">
-                    <h5 class="modal-title fw-bold" id="modalBajaTitulo">Confirmar baja de publicación</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="mb-2">¿Seguro que deseas dar de baja <strong id="modalBajaNombre">esta publicación</strong>?</p>
-                    <p class="text-muted small mb-0">
-                        Dejará de aparecer en el catálogo público, pero su registro histórico se conservará.
-                    </p>
-                </div>
-                <div class="modal-footer border-0 pt-0">
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">
-                        Cancelar
-                    </button>
-                    <form method="POST" id="formConfirmarBaja" action="">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-danger rounded-pill px-4">
-                            Sí, dar de baja
-                        </button>
-                    </form>
-                </div>
-            </div>
+    {% if publicaciones %}
+    <dialog class="dialogo-estatus" id="confirmar-estatus" role="dialog" aria-modal="true"
+            aria-labelledby="confirmar-estatus-titulo" aria-describedby="confirmar-estatus-publicacion confirmar-estatus-texto">
+        <h2 class="h5 fw-bold mb-3" id="confirmar-estatus-titulo"></h2>
+        <p class="fw-semibold mb-2 dialogo-estatus-publicacion" id="confirmar-estatus-publicacion"></p>
+        <p id="confirmar-estatus-texto"></p>
+        <p class="text-danger mb-3" id="confirmar-estatus-error" role="alert" tabindex="-1" hidden></p>
+        <div class="acciones-estatus">
+            <button type="button" class="btn btn-outline-secondary" id="cancelar-confirmacion">Cancelar</button>
+            <button type="button" class="btn btn-danger" id="aceptar-confirmacion"></button>
         </div>
-    </div>
+    </dialog>
+
+    <dialog class="dialogo-estatus" id="motivo-baja" role="dialog" aria-modal="true"
+            aria-labelledby="motivo-baja-titulo" aria-describedby="motivo-baja-publicacion">
+        <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+            <h2 class="h5 fw-bold mb-0" id="motivo-baja-titulo">Motivo de la baja</h2>
+            <button type="button" class="btn-close" id="cerrar-motivo" aria-label="Cerrar"></button>
+        </div>
+        <p class="fw-semibold dialogo-estatus-publicacion" id="motivo-baja-publicacion"></p>
+        <form id="formulario-motivo" method="POST" novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="mb-3">
+                <label for="motivo-publicacion" class="form-label">Motivo</label>
+                <select class="form-select" id="motivo-publicacion" name="motivo" required aria-describedby="error-motivo">
+                    <option value="">Selecciona un motivo</option>
+                    {% for codigo, etiqueta in motivos_baja.items() %}
+                    <option value="{{ codigo }}">{{ etiqueta }}</option>
+                    {% endfor %}
+                </select>
+                <p class="invalid-feedback mb-0" id="error-motivo" aria-live="polite"></p>
+            </div>
+            <div class="mb-3">
+                <label for="comentario-publicacion" class="form-label">Comentarios</label>
+                <textarea class="form-control" id="comentario-publicacion" name="comentario" rows="3" maxlength="300"
+                          aria-describedby="ayuda-comentario contador-comentario error-comentario"></textarea>
+                <div class="form-text d-flex justify-content-between flex-wrap gap-2">
+                    <span id="ayuda-comentario">Opcional. Obligatorio si seleccionas «Otro».</span>
+                    <span id="contador-comentario">0/300</span>
+                </div>
+                <p class="invalid-feedback mb-0" id="error-comentario" aria-live="polite"></p>
+            </div>
+            <p class="text-danger mb-3" id="guardar-estatus-error" role="alert" tabindex="-1" hidden></p>
+            <div class="acciones-estatus">
+                <button type="button" class="btn btn-outline-secondary" id="cancelar-motivo">Cancelar</button>
+                <button type="submit" class="btn btn-danger" id="confirmar-baja" disabled>Confirmar baja</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog class="dialogo-estatus" id="descartar-motivo" role="dialog" aria-modal="true"
+            aria-labelledby="descartar-motivo-titulo">
+        <h2 class="h5 fw-bold mb-4" id="descartar-motivo-titulo">Tienes cambios sin guardar. ¿Descartarlos?</h2>
+        <div class="acciones-estatus">
+            <button type="button" class="btn btn-outline-secondary" id="seguir-motivo">Seguir editando</button>
+            <button type="button" class="btn btn-danger" id="aceptar-descarte">Descartar</button>
+        </div>
+    </dialog>
+    {% endif %}
 
     <!-- PIE DE PÁGINA -->
     <footer class="text-center mt-auto py-4">
@@ -148,16 +190,6 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        const formBaja = document.getElementById("formConfirmarBaja");
-        const nombreBaja = document.getElementById("modalBajaNombre");
-
-        document.querySelectorAll(".btn-abrir-baja").forEach(function (btn) {
-            btn.addEventListener("click", function () {
-                formBaja.action = this.getAttribute("data-action");
-                nombreBaja.textContent = this.getAttribute("data-titulo");
-            });
-        });
-    </script>
+    <script src="{{ url_for('static', filename='js/estatus-publicacion.js') }}" defer></script>
 </body>
 </html>
