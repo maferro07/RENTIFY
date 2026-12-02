@@ -5,7 +5,7 @@
             {% if 'id_usuario' in session %}
                 {% if session.get('id_tipo_usuario') == 1 %}
                     {% set guardados = favoritos_ids|length %}
-                    <a class="catalog-favorites-link" href="{{ url_for('mis_favoritos') }}"
+                    <a class="catalog-favorites-link" href="{{ url_for('mis_favoritos') }}" data-contador-favoritos="{{ session.id_usuario }}"
                        aria-label="Favoritos ({{ guardados }})">
                         {{ icono('corazon') }} <span>Favoritos</span>
                         <span class="catalog-count" aria-hidden="true">{{ guardados }}</span>
@@ -39,3 +39,12 @@
         </div>
     </nav>
 </header>
+{% if session.get('id_tipo_usuario') == 1 %}
+    <div class="favorite-feedback">
+        <p id="estadoFavoritos" role="status"></p>
+        {% if request.endpoint == 'mis_favoritos' %}
+            <button id="deshacerFavorito" type="button" class="catalog-secondary" hidden>Deshacer</button>
+        {% endif %}
+    </div>
+    <script src="{{ url_for('static', filename='js/favoritos.js') }}" defer></script>
+{% endif %}

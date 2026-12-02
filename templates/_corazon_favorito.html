@@ -1,0 +1,17 @@
+{% from '_iconos_catalogo.html' import icono %}
+{% macro corazon_favorito(id_publicacion, titulo, guardado, en_lista=false) -%}
+    {% if session.get('id_tipo_usuario') == 1 %}
+        {% set agregar = url_for('agregar_favorito', id_publicacion=id_publicacion) %}
+        {% set quitar = url_for('quitar_favorito', id_publicacion=id_publicacion) %}
+        <form class="catalog-save" method="POST" action="{{ quitar if guardado else agregar }}"
+              data-favorito-agregar="{{ agregar }}" data-favorito-quitar="{{ quitar }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+            <button class="catalog-heart" type="submit" aria-pressed="{{ 'true' if guardado else 'false' }}"
+                    aria-label="{{ 'Quitar de favoritos' if en_lista else 'Favorito: ' ~ titulo }}">{{ icono('corazon') }}</button>
+        </form>
+    {% elif 'id_usuario' not in session %}
+        <a class="catalog-save catalog-heart" href="{{ url_for('login') }}"
+           aria-label="Inicia sesión para guardar en favoritos: {{ titulo }}">{{ icono('corazon') }}</a>
+    {% endif %}
+{%- endmacro %}

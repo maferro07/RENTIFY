@@ -160,11 +160,15 @@ function prepararMapaCatalogo() {
             const pin = { tarjeta, marcador };
             pines.push(pin);
             marcador.on('click', () => seleccionar(pin));
+            function actualizarPinGuardado() {
+                const guardado = Boolean(tarjeta.querySelector('.catalog-heart[aria-pressed="true"]'));
+                marcador.getElement()?.classList.toggle('catalog-map-pin-saved', guardado);
+            }
             marcador.on('add', () => {
-                const elemento = marcador.getElement();
-                elemento.setAttribute('aria-label', etiqueta);
-                elemento.classList.toggle('catalog-map-pin-saved', Boolean(tarjeta.querySelector('.catalog-heart[aria-pressed="true"]')));
+                marcador.getElement().setAttribute('aria-label', etiqueta);
+                actualizarPinGuardado();
             });
+            tarjeta.addEventListener('favorito:cambiado', actualizarPinGuardado);
             for (const evento of ['pointerenter', 'pointerleave', 'focusin', 'focusout']) {
                 tarjeta.addEventListener(evento, () => requestAnimationFrame(resaltar));
             }
