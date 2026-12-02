@@ -20,7 +20,7 @@
 <body class="catalog-page d-flex flex-column min-vh-100">
 
     <!-- NAVEGACIÓN -->
-    {% include '_encabezado_catalogo.html' %}
+    {% include '_navbar.html' %}
 
     <main class="catalog-shell catalog-main flex-grow-1">
 
@@ -181,7 +181,7 @@
                         {% else %}
                             <h2>Aún no hay departamentos publicados</h2>
                             {% if session.get('id_tipo_usuario') == 2 %}
-                                <a href="{{ url_for('publicar') }}" class="catalog-secondary">Publicar departamento</a>
+                                <a href="{{ url_for('publicar') }}" class="catalog-secondary">Publicar inmueble</a>
                             {% endif %}
                         {% endif %}
                     </div>

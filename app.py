@@ -29,9 +29,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from config import GEOAPIFY_PUBLIC_API_KEY, MAX_IMAGE_BYTES, SECRET_KEY, UPLOAD_FOLDER, UPLOAD_SUBDIR
 from correo import enviar_correo_consulta
 from database import get_connection
+from importar_apify import importar_apify
 from ubicacion_postal import LIMITES_MAPA, CentroPostalNoDisponible, centro_en_area, centro_postal, leer_area_mapa
 
 app = Flask(__name__)
+app.cli.add_command(importar_apify)
 app.secret_key = SECRET_KEY
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -336,7 +338,7 @@ def role_required(*allowed_roles: int, message: str | None = None):
                         titulo="Acceso no permitido",
                         mensaje=message or default_msg,
                         destino_url=url_for("inicio"),
-                        destino_texto="Volver al inicio",
+                        destino_texto="Inicio",
                     ),
                     403,
                 )
@@ -585,6 +587,16 @@ def _favoritos_activos(cursor) -> set[int]:
     return {row["id_publicacion"] for row in cursor.fetchall()}
 
 
+@app.template_global()
+def total_favoritos_encabezado() -> int:
+    try:
+        with get_connection() as conn, conn.cursor(dictionary=True) as cursor:
+            return len(_favoritos_activos(cursor))
+    except mysql.connector.Error:
+        app.logger.exception("Error al cargar el contador de favoritos")
+        return 0
+
+
 @app.get("/api/centros-postales/<codigo>")
 def api_centro_postal(codigo):
     if not re.fullmatch(r"[0-9]{5}", codigo):
@@ -669,6 +681,8 @@ def inicio(formato="html"):
                 p.titulo,
                 p.descripcion,
                 p.fecha_publicacion,
+                p.fuente,
+                (p.fuente IS NULL OR (i.latitud IS NOT NULL AND i.longitud IS NOT NULL)) AS ubicacion_mapa,
                 i.id_inmueble,
                 i.precio,
                 i.recamaras,
@@ -746,10 +760,14 @@ def inicio(formato="html"):
     if area_mapa:
         try:
             codigos_visibles = {
-                codigo for codigo in {pub["codigo_postal"] for pub in publicaciones if pub["codigo_postal"]}
+                codigo for codigo in {
+                    pub["codigo_postal"] for pub in publicaciones if pub["ubicacion_mapa"] and pub["codigo_postal"]
+                }
                 if (centro := centro_postal(codigo)) is not None and centro_en_area(centro, area_mapa)
             }
-            publicaciones = [pub for pub in publicaciones if pub["codigo_postal"] in codigos_visibles]
+            publicaciones = [
+                pub for pub in publicaciones if pub["ubicacion_mapa"] and pub["codigo_postal"] in codigos_visibles
+            ]
         except CentroPostalNoDisponible:
             mensaje = "No fue posible buscar en esta zona. Vuelve a intentarlo."
             if formato == "json":
@@ -826,6 +844,8 @@ ARRENDADOR_DE_PUBLICACION = """
 def _detalle_publicacion(cursor, id_publicacion: int) -> dict | None:
     cursor.execute(
         f"""SELECT p.id_publicacion, p.titulo, p.descripcion, p.fecha_publicacion,
+                   p.fuente, p.url_original,
+                   (p.fuente IS NULL OR (i.latitud IS NOT NULL AND i.longitud IS NOT NULL)) AS ubicacion_mapa,
                    i.id_inmueble, i.precio, i.recamaras, i.banos, i.superficie_construida, i.estacionamientos,
                    c.id_colonia, c.nombre AS colonia, cp.numero AS codigo_postal, ti.tipo AS tipo_inmueble,
                    NULLIF(TRIM(CONCAT_WS(' ', arr.nombres, arr.apellidos)), '') AS arrendador

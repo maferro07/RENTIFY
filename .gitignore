@@ -10,6 +10,10 @@ __pycache__/
 # Imágenes subidas localmente
 static/uploads/
 
+# Resultados locales de importación
+apify_ultima_corrida.json
+errores_importacion.csv
+
 # Respaldos locales
 *.respaldo_*
 

@@ -1,61 +1,85 @@
-<!-- Barra de navegación dinámica según la sesión de Flask -->
-<nav class="navbar navbar-expand-lg bg-white border-bottom">
-    <div class="container">
+{% from '_iconos_catalogo.html' import icono %}
+{% set endpoint = request.endpoint or '' %}
+{% set pagina = {
+    'detalle_departamento': 'inicio',
+    'editar_publicacion': 'mis_publicaciones',
+    'cuenta_perfil': 'cuenta',
+    'cuenta_actualizar': 'cuenta',
+    'cuenta_preferencias': 'cuenta',
+    'login_post': 'login',
+    'registro_post': 'registro'
+}.get(endpoint, endpoint) %}
+{% set autenticado = 'id_usuario' in session %}
+{% set vendedor = autenticado and session.get('id_tipo_usuario') == 2 %}
+{% set cliente = autenticado and session.get('id_tipo_usuario') == 1 %}
 
-        <a class="navbar-brand logo" href="{{ url_for('inicio') }}">
-            RENTIFY
-        </a>
+{% macro enlace(destino, texto) -%}
+    <a class="site-nav-link" href="{{ url_for(destino) }}"{% if pagina == destino %} aria-current="page"{% endif %}>
+        <span class="site-nav-label">{{ texto }}</span>
+    </a>
+{%- endmacro %}
 
-        <div class="ms-auto d-flex align-items-center flex-wrap gap-2 gap-md-3">
-
-            {% if request.endpoint != 'inicio' %}
-                <a href="{{ url_for('inicio') }}" class="btn btn-outline-dark rounded-pill px-4">
-                    Volver al inicio
+<header class="catalog-header">
+    <nav class="catalog-shell catalog-nav" aria-label="Navegación principal">
+        <a class="catalog-brand logo" href="{{ url_for('inicio') }}">RENTIFY</a>
+        <div class="catalog-nav-actions">
+            {{ enlace('inicio', 'Inicio') }}
+            {% if vendedor or (not autenticado and pagina not in ('login', 'registro')) %}
+                {{ enlace('publicar', 'Publicar inmueble') }}
+            {% endif %}
+            {% if vendedor %}
+                {{ enlace('mis_publicaciones', 'Mis publicaciones') }}
+            {% elif cliente %}
+                {% set guardados = favoritos_ids|length if favoritos_ids is defined else total_favoritos_encabezado() %}
+                <a class="site-nav-link" href="{{ url_for('mis_favoritos') }}" data-contador-favoritos="{{ session.id_usuario }}"
+                   aria-label="Favoritos ({{ guardados }})"{% if pagina == 'mis_favoritos' %} aria-current="page"{% endif %}>
+                    {{ icono('corazon') }}
+                    <span class="site-nav-label">Favoritos</span>
+                    <span class="catalog-count" aria-hidden="true">{{ guardados }}</span>
                 </a>
             {% endif %}
 
-            {% if "id_usuario" in session %}
-
-                {% if session.get("id_tipo_usuario") == 1 %}
-                    <a href="{{ url_for('mis_favoritos') }}" class="nav-link">
-                        Mis favoritos
-                    </a>
-                {% endif %}
-
-                {% if session.get("id_tipo_usuario") == 2 %}
-                    <a href="{{ url_for('publicar') }}" class="nav-link">
-                        Publica tu departamento
-                    </a>
-                    <a href="{{ url_for('mis_publicaciones') }}" class="nav-link">
-                        Mis publicaciones
-                    </a>
-                {% endif %}
-
-                <a href="{{ url_for('cuenta') }}" class="btn btn-light border rounded-pill px-3 fw-semibold text-dark">
-                    {{ session.get("nombres") or "Mi cuenta" }}
-                </a>
-
-                <form action="{{ url_for('logout') }}" method="POST" class="m-0">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-outline-secondary rounded-pill px-3">
-                        Cerrar sesión
+            {% if autenticado %}
+                {% set perfil = session.get('nombres') or 'Mi cuenta' %}
+                <div class="site-profile">
+                    <button type="button" class="site-profile-button" id="botonPerfil" aria-haspopup="menu"
+                            aria-expanded="false" aria-controls="menuPerfil">
+                        <span class="site-avatar" aria-hidden="true">
+                            {%- for palabra in perfil.split()[:2] -%}{{ palabra[0]|upper }}{%- endfor -%}
+                        </span>
+                        <span class="site-profile-name">{{ perfil }}</span>
+                        {{ icono('flecha') }}
                     </button>
-                </form>
-
+                    <div class="site-profile-menu" id="menuPerfil" role="menu" aria-labelledby="botonPerfil" hidden>
+                        <a href="{{ url_for('cuenta') }}" role="menuitem" tabindex="-1"
+                           {% if pagina == 'cuenta' %}aria-current="page"{% endif %}>Mi cuenta</a>
+                        {% if vendedor %}
+                            <a href="{{ url_for('publicar') }}" role="menuitem" tabindex="-1">Publicar inmueble</a>
+                            <a href="{{ url_for('mis_publicaciones') }}" role="menuitem" tabindex="-1">Mis publicaciones</a>
+                        {% endif %}
+                        <hr role="separator">
+                        <form action="{{ url_for('logout') }}" method="POST" role="none">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" role="menuitem" tabindex="-1">Cerrar sesión</button>
+                        </form>
+                    </div>
+                </div>
             {% else %}
-
-                {% if request.endpoint not in ['login', 'login_post', 'registro', 'registro_post'] %}
-                    <a href="{{ url_for('publicar') }}" class="nav-link">
-                        Publica tu departamento
-                    </a>
-                {% endif %}
-
-                <a href="{{ url_for('login') }}" class="btn btn-dark rounded-pill px-4">
-                    Iniciar sesión
-                </a>
-
+                {{ enlace('login', 'Iniciar sesión') }}
+                {{ enlace('registro', 'Registrarse') }}
             {% endif %}
-
         </div>
+    </nav>
+</header>
+{% if autenticado %}
+    <script src="{{ url_for('static', filename='js/menu-perfil.js') }}" defer></script>
+{% endif %}
+{% if cliente %}
+    <div class="favorite-feedback">
+        <p id="estadoFavoritos" role="status"></p>
+        {% if pagina == 'mis_favoritos' %}
+            <button id="deshacerFavorito" type="button" class="catalog-secondary" hidden>Deshacer</button>
+        {% endif %}
     </div>
-</nav>
+    <script src="{{ url_for('static', filename='js/favoritos.js') }}" defer></script>
+{% endif %}

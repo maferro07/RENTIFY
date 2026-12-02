@@ -3,7 +3,7 @@
 {% set enlace_detalle = url_for('detalle_departamento', id_publicacion=pub.id_publicacion, **parametros_resultados) %}
 {% set favorito = pub.id_publicacion in favoritos_ids %}
 <article class="catalog-card" id="publicacion-{{ pub.id_publicacion }}"
-         data-mapa-colonia="{{ pub.colonia }}" data-mapa-cp="{{ pub.codigo_postal or '' }}"
+         data-mapa-colonia="{{ pub.colonia }}" data-mapa-cp="{{ pub.codigo_postal if pub.ubicacion_mapa else '' }}"
          data-mapa-precio="{{ pub.precio if pub.precio is not none else '' }}">
     <div class="catalog-card-main">
         <div class="catalog-card-photo">
@@ -30,6 +30,9 @@
             <p class="catalog-card-location">
                 {% if pub.desarrollo %}{{ pub.desarrollo }} · {% endif %}CP {{ pub.codigo_postal }}, Querétaro
             </p>
+            {% if pub.fuente %}
+                <p class="catalog-external">Anuncio externo · {{ pub.fuente }}</p>
+            {% endif %}
 
             <ul class="catalog-card-specs" aria-label="Dimensiones y distribución">
                 <li>{{ icono('recamaras') }} <span>{{ pub.recamaras if pub.recamaras is not none else '—' }} {{ 'recámara' if pub.recamaras == 1 else 'recámaras' }}</span></li>
