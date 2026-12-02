@@ -1,4 +1,5 @@
 {% from '_iconos_catalogo.html' import icono %}
+{% from '_corazon_favorito.html' import corazon_favorito with context %}
 {% set titulo = ('Departamento en ' ~ pub.colonia if pub.colonia else (pub.titulo or 'Departamento')) if pub else aviso %}
 {% set hay_mapa = pub and pub.codigo_postal and geoapify_public_api_key %}
 <!DOCTYPE html>
@@ -42,19 +43,7 @@
                                 <span class="detail-photo-count" id="detalleFotoCuenta" role="status">1 de {{ fotos|length }}</span>
                             {% endif %}
                         {% endif %}
-                        {% if session.get('id_tipo_usuario') == 1 %}
-                            {% set favorito = pub.id_publicacion in favoritos_ids %}
-                            <form class="catalog-save" method="POST"
-                                  action="{{ url_for('quitar_favorito' if favorito else 'agregar_favorito', id_publicacion=pub.id_publicacion) }}">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
-                                <button class="catalog-heart" type="submit" aria-label="Favorito: {{ titulo }}"
-                                        aria-pressed="{{ 'true' if favorito else 'false' }}">{{ icono('corazon') }}</button>
-                            </form>
-                        {% elif 'id_usuario' not in session %}
-                            <a class="catalog-save catalog-heart" href="{{ url_for('login') }}"
-                               aria-label="Inicia sesión para guardar en favoritos">{{ icono('corazon') }}</a>
-                        {% endif %}
+                        {{ corazon_favorito(pub.id_publicacion, titulo, pub.id_publicacion in favoritos_ids) }}
                     </div>
                     {% if fotos|length > 1 %}
                         <div class="detail-thumbnails" role="group" aria-label="Elegir foto">

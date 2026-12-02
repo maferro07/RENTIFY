@@ -1,3 +1,4 @@
+{% from '_corazon_favorito.html' import corazon_favorito with context %}
 {% set titulo = 'Departamento en ' ~ pub.colonia %}
 {% set enlace_detalle = url_for('detalle_departamento', id_publicacion=pub.id_publicacion, **parametros_resultados) %}
 {% set favorito = pub.id_publicacion in favoritos_ids %}
@@ -46,21 +47,6 @@
                 </ul>
             {% endif %}
         </div>
-        {% if session.get('id_tipo_usuario') == 1 %}
-            <form class="catalog-save" method="POST"
-                  action="{{ url_for('quitar_favorito' if favorito else 'agregar_favorito', id_publicacion=pub.id_publicacion) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
-                <button class="catalog-heart" type="submit" aria-label="Favorito: {{ titulo }}"
-                        aria-pressed="{{ 'true' if favorito else 'false' }}">
-                    {{ icono('corazon') }}
-                </button>
-            </form>
-        {% elif 'id_usuario' not in session %}
-            <a class="catalog-save catalog-heart" href="{{ url_for('login') }}"
-               aria-label="Inicia sesión para guardar en favoritos: {{ titulo }}">
-                {{ icono('corazon') }}
-            </a>
-        {% endif %}
+        {{ corazon_favorito(pub.id_publicacion, titulo, favorito) }}
     </div>
 </article>

@@ -97,7 +97,10 @@ def validate_csrf():
     if request.endpoint == "crear_consulta":
         form_token = request.headers.get("X-CSRF-Token") or form_token
     if not session_token or not form_token or not hmac.compare_digest(session_token.encode(), form_token.encode()):
-        if request.endpoint in ("cambiar_estatus_publicacion", "crear_consulta"):
+        if request.endpoint in ("cambiar_estatus_publicacion", "crear_consulta") or (
+            request.endpoint in ("agregar_favorito", "quitar_favorito")
+            and request.accept_mimetypes.best == "application/json"
+        ):
             return jsonify(error="La sesión del formulario expiró. Vuelve a iniciar sesión."), 403
         flash("La sesión del formulario expiró o no es válida. Inténtalo de nuevo.", "error")
         return redirect(request.referrer or url_for("inicio"), code=303)
@@ -1821,6 +1824,7 @@ def cambiar_estatus_publicacion(id_publicacion: int):
 @role_required(ROL_CLIENTE)
 def mis_favoritos():
     publicaciones = []
+    favoritos_ids = set()
     conn = None
     cursor = None
     try:
@@ -1857,6 +1861,7 @@ def mis_favoritos():
             (session["id_usuario"],),
         )
         publicaciones = _enrich_publications(cursor, cursor.fetchall())
+        favoritos_ids = _favoritos_activos(cursor)
 
     except mysql.connector.Error:
         app.logger.exception("Error al consultar Mis favoritos")
@@ -1867,13 +1872,14 @@ def mis_favoritos():
         if conn is not None:
             conn.close()
 
-    return render_template("mis_favoritos.html", publicaciones=publicaciones)
+    return render_template("mis_favoritos.html", publicaciones=publicaciones, favoritos_ids=favoritos_ids)
 
 
 @app.route("/favoritos/agregar/<int:id_publicacion>", methods=["POST"])
 @role_required(ROL_CLIENTE)
 def agregar_favorito(id_publicacion: int):
     destino = _get_safe_redirect_url("inicio")
+    ajax = request.accept_mimetypes.best == "application/json"
     conn = None
     cursor = None
     try:
@@ -1888,6 +1894,8 @@ def agregar_favorito(id_publicacion: int):
             (id_publicacion,),
         )
         if cursor.fetchone() is None:
+            if ajax:
+                return jsonify(error="Este departamento no existe o ya no está disponible."), 404
             flash("Este departamento no existe o ya no está disponible.", "error")
             return redirect(destino)
 
@@ -1896,6 +1904,10 @@ def agregar_favorito(id_publicacion: int):
                VALUES (%s, %s)""",
             (session["id_usuario"], id_publicacion),
         )
+        if ajax:
+            total = len(_favoritos_activos(cursor))
+            conn.commit()
+            return jsonify(total=total, guardado=True)
         conn.commit()
 
         if cursor.rowcount == 1:
@@ -1908,6 +1920,8 @@ def agregar_favorito(id_publicacion: int):
         if conn is not None:
             conn.rollback()
         app.logger.exception("Error al guardar favorito")
+        if ajax:
+            return jsonify(error="No fue posible guardar este departamento en favoritos."), 503
         flash("No fue posible guardar este departamento en favoritos.", "error")
         return redirect(destino)
     finally:
@@ -1921,17 +1935,22 @@ def agregar_favorito(id_publicacion: int):
 @role_required(ROL_CLIENTE)
 def quitar_favorito(id_publicacion: int):
     destino = _get_safe_redirect_url("mis_favoritos")
+    ajax = request.accept_mimetypes.best == "application/json"
     conn = None
     cursor = None
     try:
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(dictionary=True)
 
         cursor.execute(
             """DELETE FROM favoritos
                WHERE id_usuario = %s AND id_publicacion = %s""",
             (session["id_usuario"], id_publicacion),
         )
+        if ajax:
+            total = len(_favoritos_activos(cursor))
+            conn.commit()
+            return jsonify(total=total, guardado=False)
         conn.commit()
 
         if cursor.rowcount > 0:
@@ -1944,6 +1963,8 @@ def quitar_favorito(id_publicacion: int):
         if conn is not None:
             conn.rollback()
         app.logger.exception("Error al quitar favorito")
+        if ajax:
+            return jsonify(error="No fue posible quitar este departamento de favoritos."), 503
         flash("No fue posible quitar este departamento de favoritos.", "error")
         return redirect(destino)
     finally:

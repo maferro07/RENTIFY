@@ -715,13 +715,8 @@ body {
     text-decoration: underline;
 }
 
-.catalog-favorite-card form {
+.favorite-card-photo {
     position: relative;
-    z-index: 2;
-}
-
-.catalog-favorite-card form button {
-    min-height: 44px;
 }
 
 .catalog-detail-link::after {
@@ -799,11 +794,48 @@ body {
 }
 
 .catalog-heart[aria-pressed="true"] {
-    color: var(--catalog-accent);
+    color: #E0284A;
 }
 
 .catalog-heart[aria-pressed="true"] .catalog-icon {
     fill: currentColor;
+}
+
+.favorite-feedback {
+    position: fixed;
+    z-index: 1050;
+    inset: auto 16px 16px auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: calc(100% - 32px);
+}
+
+.favorite-feedback:has(#estadoFavoritos:not(:empty)) {
+    padding: 10px 14px;
+    border: 1px solid var(--catalog-border);
+    border-radius: 12px;
+    background: white;
+    box-shadow: 0 4px 18px #171b2026;
+}
+
+#estadoFavoritos {
+    margin: 0;
+    font-weight: 600;
+}
+
+#estadoFavoritos[data-error="true"] {
+    color: #971c38;
+}
+
+#deshacerFavorito[hidden],
+#listaFavoritos[hidden] {
+    display: none;
+}
+
+.catalog-heart[aria-disabled="true"],
+#deshacerFavorito[aria-disabled="true"] {
+    cursor: progress;
 }
 
 .catalog-page footer {
