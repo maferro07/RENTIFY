@@ -587,6 +587,16 @@ def _favoritos_activos(cursor) -> set[int]:
     return {row["id_publicacion"] for row in cursor.fetchall()}
 
 
+@app.template_global()
+def total_favoritos_encabezado() -> int:
+    try:
+        with get_connection() as conn, conn.cursor(dictionary=True) as cursor:
+            return len(_favoritos_activos(cursor))
+    except mysql.connector.Error:
+        app.logger.exception("Error al cargar el contador de favoritos")
+        return 0
+
+
 @app.get("/api/centros-postales/<codigo>")
 def api_centro_postal(codigo):
     if not re.fullmatch(r"[0-9]{5}", codigo):
