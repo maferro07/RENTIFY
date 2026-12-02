@@ -22,7 +22,7 @@
                 <p class="text-muted mb-0">Administra, edita o da de baja los departamentos que has publicado.</p>
             </div>
             <a href="{{ url_for('publicar') }}" class="btn btn-dark rounded-pill px-4">
-                + Publicar departamento
+                Publicar inmueble
             </a>
         </section>
 
@@ -117,7 +117,7 @@
                 <h5 class="fw-bold mb-2">Aún no tienes publicaciones registradas</h5>
                 <p class="text-muted mb-3">Publica tu primer departamento en Querétaro para comenzar.</p>
                 <a href="{{ url_for('publicar') }}" class="btn btn-dark rounded-pill px-4">
-                    Publicar departamento
+                    Publicar inmueble
                 </a>
             </div>
         {% endif %}
@@ -127,8 +127,8 @@
     {% if publicaciones %}
     <dialog class="dialogo-estatus" id="confirmar-estatus" role="dialog" aria-modal="true"
             aria-labelledby="confirmar-estatus-titulo" aria-describedby="confirmar-estatus-publicacion confirmar-estatus-texto">
-        <h2 class="h5 fw-bold mb-3" id="confirmar-estatus-titulo"></h2>
-        <p class="fw-semibold mb-2 dialogo-estatus-publicacion" id="confirmar-estatus-publicacion"></p>
+        <h2 class="h5 mb-3" id="confirmar-estatus-titulo"></h2>
+        <p class="mb-2 dialogo-estatus-publicacion" id="confirmar-estatus-publicacion"></p>
         <p id="confirmar-estatus-texto"></p>
         <p class="text-danger mb-3" id="confirmar-estatus-error" role="alert" tabindex="-1" hidden></p>
         <div class="acciones-estatus">
@@ -140,10 +140,10 @@
     <dialog class="dialogo-estatus" id="motivo-baja" role="dialog" aria-modal="true"
             aria-labelledby="motivo-baja-titulo" aria-describedby="motivo-baja-publicacion">
         <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
-            <h2 class="h5 fw-bold mb-0" id="motivo-baja-titulo">Motivo de la baja</h2>
+            <h2 class="h5 mb-0" id="motivo-baja-titulo">Motivo de la baja</h2>
             <button type="button" class="btn-close" id="cerrar-motivo" aria-label="Cerrar"></button>
         </div>
-        <p class="fw-semibold dialogo-estatus-publicacion" id="motivo-baja-publicacion"></p>
+        <p class="dialogo-estatus-publicacion" id="motivo-baja-publicacion"></p>
         <form id="formulario-motivo" method="POST" novalidate>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="mb-3">
@@ -176,7 +176,7 @@
 
     <dialog class="dialogo-estatus" id="descartar-motivo" role="dialog" aria-modal="true"
             aria-labelledby="descartar-motivo-titulo">
-        <h2 class="h5 fw-bold mb-4" id="descartar-motivo-titulo">Tienes cambios sin guardar. ¿Descartarlos?</h2>
+        <h2 class="h5 mb-4" id="descartar-motivo-titulo">Tienes cambios sin guardar. ¿Descartarlos?</h2>
         <div class="acciones-estatus">
             <button type="button" class="btn btn-outline-secondary" id="seguir-motivo">Seguir editando</button>
             <button type="button" class="btn btn-danger" id="aceptar-descarte">Descartar</button>

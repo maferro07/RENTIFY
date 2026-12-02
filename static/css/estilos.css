@@ -92,10 +92,6 @@ body {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    color: var(--catalog-accent);
-    font-size: 25px;
-    font-weight: 800;
-    letter-spacing: 0.045em;
     text-decoration: none;
 }
 
@@ -197,8 +193,8 @@ body {
 
 .catalog-intro h1 {
     margin: 0 0 8px;
-    font-size: clamp(26px, 3vw, 34px);
-    font-weight: 800;
+    font-size: 25px;
+    font-weight: 700;
 }
 
 .catalog-intro p {
@@ -689,7 +685,7 @@ body {
 
 .catalog-price strong {
     font-size: 24px;
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1.2;
 }
 
@@ -702,7 +698,7 @@ body {
 .catalog-card-title {
     margin: 0 0 2px;
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 500;
 }
 
 .catalog-detail-link {
@@ -931,7 +927,7 @@ body {
 
 .property-info h5 {
     font-size: 16px;
-    font-weight: bold;
+    font-weight: 500;
     margin-bottom: 5px;
 }
 
@@ -1169,8 +1165,13 @@ footer {
 /* ESTATUS DE MIS PUBLICACIONES */
 
 .dialogo-estatus {
+    position: fixed;
+    inset: 0;
+    margin: auto;
     width: min(calc(100% - 2rem), 31rem);
+    height: fit-content;
     max-height: calc(100% - 2rem);
+    overflow-y: auto;
     padding: 1.5rem;
     border: 1px solid #dee2e6;
     border-radius: 18px;

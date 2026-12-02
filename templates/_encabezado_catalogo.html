@@ -1,6 +1,6 @@
 <header class="catalog-header">
     <nav class="catalog-shell catalog-nav" aria-label="Navegación principal">
-        <a class="catalog-brand" href="{{ url_for('inicio') }}">RENTIFY</a>
+        <a class="catalog-brand logo" href="{{ url_for('inicio') }}">RENTIFY</a>
         <div class="catalog-nav-actions">
             {% if 'id_usuario' in session %}
                 {% if session.get('id_tipo_usuario') == 1 %}
@@ -23,7 +23,7 @@
                     <div class="catalog-profile-links">
                         <a href="{{ url_for('cuenta') }}">Mi cuenta</a>
                         {% if session.get('id_tipo_usuario') == 2 %}
-                            <a href="{{ url_for('publicar') }}">Publica tu departamento</a>
+                            <a href="{{ url_for('publicar') }}">Publicar inmueble</a>
                             <a href="{{ url_for('mis_publicaciones') }}">Mis publicaciones</a>
                         {% endif %}
                         <form action="{{ url_for('logout') }}" method="POST">
@@ -33,7 +33,7 @@
                     </div>
                 </details>
             {% else %}
-                <a class="catalog-publish-link" href="{{ url_for('publicar') }}">Publica tu departamento</a>
+                <a class="catalog-publish-link" href="{{ url_for('publicar') }}">Publicar inmueble</a>
                 <a class="catalog-secondary" href="{{ url_for('login') }}">Iniciar sesión</a>
             {% endif %}
         </div>

@@ -10,7 +10,7 @@
 
             {% if request.endpoint != 'inicio' %}
                 <a href="{{ url_for('inicio') }}" class="btn btn-outline-dark rounded-pill px-4">
-                    Volver al inicio
+                    Inicio
                 </a>
             {% endif %}
 
@@ -24,7 +24,7 @@
 
                 {% if session.get("id_tipo_usuario") == 2 %}
                     <a href="{{ url_for('publicar') }}" class="nav-link">
-                        Publica tu departamento
+                        Publicar inmueble
                     </a>
                     <a href="{{ url_for('mis_publicaciones') }}" class="nav-link">
                         Mis publicaciones
@@ -46,7 +46,7 @@
 
                 {% if request.endpoint not in ['login', 'login_post', 'registro', 'registro_post'] %}
                     <a href="{{ url_for('publicar') }}" class="nav-link">
-                        Publica tu departamento
+                        Publicar inmueble
                     </a>
                 {% endif %}
 

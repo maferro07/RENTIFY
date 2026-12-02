@@ -338,7 +338,7 @@ def role_required(*allowed_roles: int, message: str | None = None):
                         titulo="Acceso no permitido",
                         mensaje=message or default_msg,
                         destino_url=url_for("inicio"),
-                        destino_texto="Volver al inicio",
+                        destino_texto="Inicio",
                     ),
                     403,
                 )
