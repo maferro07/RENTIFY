@@ -732,6 +732,25 @@ body {
     margin-bottom: 12px;
 }
 
+.catalog-external {
+    margin: 0 0 10px;
+    color: var(--catalog-muted);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.detail-external {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    margin-bottom: 8px;
+}
+
+.detail-external .catalog-external {
+    margin: 0;
+}
+
 .catalog-card-specs,
 .catalog-card-amenities {
     display: flex;

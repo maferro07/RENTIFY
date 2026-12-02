@@ -1,7 +1,7 @@
 {% from '_iconos_catalogo.html' import icono %}
 {% from '_corazon_favorito.html' import corazon_favorito with context %}
 {% set titulo = ('Departamento en ' ~ pub.colonia if pub.colonia else (pub.titulo or 'Departamento')) if pub else aviso %}
-{% set hay_mapa = pub and pub.codigo_postal and geoapify_public_api_key %}
+{% set hay_mapa = pub and pub.ubicacion_mapa and pub.codigo_postal and geoapify_public_api_key %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -67,6 +67,14 @@
                             {% if pub.codigo_postal %}CP {{ pub.codigo_postal }}, {% endif %}Querétaro, México
                         </span>
                     </p>
+                    {% if pub.fuente %}
+                        <div class="detail-external">
+                            <p class="catalog-external">Anuncio externo · {{ pub.fuente }}</p>
+                            {% if pub.url_original and pub.url_original.startswith(('https://', 'http://')) %}
+                                <a class="catalog-reset" href="{{ pub.url_original }}" target="_blank" rel="noopener noreferrer">Ver anuncio original</a>
+                            {% endif %}
+                        </div>
+                    {% endif %}
                     <dl class="detail-specs" aria-label="Datos del departamento">
                         {% for dato, etiqueta, simbolo in [
                             (pub.recamaras, 'Recámaras', 'recamaras'),
@@ -185,10 +193,12 @@
                 </aside>
 
                 <div class="detail-sections">
-                    <section>
-                        <h2>Descripción</h2>
-                        <p class="detail-description">{{ pub.descripcion or 'Sin descripción registrada.' }}</p>
-                    </section>
+                    {% if pub.descripcion %}
+                        <section>
+                            <h2>Descripción</h2>
+                            <p class="detail-description">{{ pub.descripcion }}</p>
+                        </section>
+                    {% endif %}
                     <section>
                         <h2>Características</h2>
                         {% if pub.caracteristicas %}
